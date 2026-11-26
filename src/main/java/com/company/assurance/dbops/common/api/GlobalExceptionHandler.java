@@ -219,6 +219,20 @@ public class GlobalExceptionHandler {
         return ResponseEntity.badRequest().body(ApiResponse.fail(error, correlationId(request)));
     }
 
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiResponse<Void>> handleUnexpected(
+            Exception ex, HttpServletRequest request) {
+
+        String correlationId = correlationId(request);
+
+        log.error("Unexpected API failure: correlationId={}", correlationId, ex);
+
+        ApiError error = ApiError.of("INTERNAL_SERVER_ERROR", "An unexpected error occurred.");
+
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(ApiResponse.fail(error, correlationId));
+    }
+
     private static String correlationId(HttpServletRequest request) {
         Object value = request.getAttribute(CorrelationIdFilter.REQUEST_ATTRIBUTE);
         return value == null ? null : value.toString();
