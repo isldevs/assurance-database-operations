@@ -92,7 +92,11 @@ db-target-policy:
       jdbc-url: ${STAGE3_PAYMENT_DB_JDBC_URL}
       non-production-confirmed: true
 
-anonymous-user: anonymous
+dbops:
+  security:
+    local:
+      username: ${LOCAL_AUTH_USERNAME}
+      password: ${LOCAL_AUTH_PASSWORD}
 
 logging:
   level:

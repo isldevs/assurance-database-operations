@@ -1,31 +1,49 @@
 package com.company.assurance.dbops.security;
 
+import jakarta.servlet.http.HttpServletResponse;
+import java.util.Arrays;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.env.Environment;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.userdetails.User;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
 
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfig {
 
-    /** Explicit local/demo access. This is intentionally unavailable in every other profile. */
     @Bean
-    @Profile({"local", "test"})
-    SecurityFilterChain localSecurityFilterChain(HttpSecurity http) {
-        http.csrf(AbstractHttpConfigurer::disable)
-                .sessionManagement(
-                        session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(auth -> auth.anyRequest().permitAll());
-        return http.build();
+    ApplicationRunner securityProfileGuard(Environment environment) {
+        return args -> {
+            long activeSecurityProfiles =
+                    Arrays.stream(environment.getActiveProfiles())
+                            .filter(
+                                    profile ->
+                                            profile.equals("local")
+                                                    || profile.equals("test")
+                                                    || profile.equals("oauth2"))
+                            .count();
+
+            if (activeSecurityProfiles > 1) {
+                throw new IllegalStateException("Conflicting security profiles");
+            }
+        };
     }
 
     @Bean
-    @Profile("!oauth2 & !local & !test")
-    SecurityFilterChain securedDefaultFilterChain(HttpSecurity http) {
+    @Profile("local & !test & !oauth2")
+    SecurityFilterChain localSecurityFilterChain(HttpSecurity http) {
         http.csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(
                         session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -33,14 +51,63 @@ public class SecurityConfig {
                         auth ->
                                 auth.requestMatchers("/actuator/health", "/actuator/info")
                                         .permitAll()
+                                        .requestMatchers(HttpMethod.POST, "/api/v1/projects")
+                                        .hasAuthority("PROJECT_CREATE")
                                         .anyRequest()
                                         .authenticated())
                 .httpBasic(Customizer.withDefaults());
+
         return http.build();
     }
 
     @Bean
-    @Profile("oauth2")
+    @Profile("local & !test & !oauth2")
+    PasswordEncoder localPasswordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
+
+    @Bean
+    @Profile("local & !test & !oauth2")
+    UserDetailsService localUserDetailsService(
+            @Value("${dbops.security.local.username}") String username,
+            @Value("${dbops.security.local.password}") String password,
+            PasswordEncoder passwordEncoder) {
+
+        if (username == null || username.isBlank() || password == null || password.isBlank()) {
+            throw new IllegalStateException("Local authentication credentials are required");
+        }
+
+        return new InMemoryUserDetailsManager(
+                User.withUsername(username)
+                        .password(passwordEncoder.encode(password))
+                        .authorities("PROJECT_CREATE", "DATASOURCE_CATALOG_MANAGE")
+                        .build());
+    }
+
+    @Bean
+    @Profile("test & !local & !oauth2")
+    SecurityFilterChain testSecurityFilterChain(HttpSecurity http) {
+        http.csrf(AbstractHttpConfigurer::disable)
+                .sessionManagement(
+                        session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .exceptionHandling(
+                        ex ->
+                                ex.authenticationEntryPoint(
+                                        (request, response, exception) ->
+                                                response.sendError(
+                                                        HttpServletResponse.SC_UNAUTHORIZED)))
+                .authorizeHttpRequests(
+                        auth ->
+                                auth.requestMatchers(HttpMethod.POST, "/api/v1/projects")
+                                        .hasAuthority("PROJECT_CREATE")
+                                        .anyRequest()
+                                        .authenticated());
+
+        return http.build();
+    }
+
+    @Bean
+    @Profile("oauth2 & !local & !test")
     SecurityFilterChain oauth2SecurityFilterChain(HttpSecurity http) {
         http.csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(
@@ -49,9 +116,21 @@ public class SecurityConfig {
                         auth ->
                                 auth.requestMatchers("/actuator/health", "/actuator/info")
                                         .permitAll()
+                                        .requestMatchers(HttpMethod.POST, "/api/v1/projects")
+                                        .hasAuthority("PROJECT_CREATE")
                                         .anyRequest()
                                         .authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()));
+
+        return http.build();
+    }
+
+    @Bean
+    @Profile("!local & !test & !oauth2")
+    SecurityFilterChain denyAllSecurityFilterChain(HttpSecurity http) {
+        http.csrf(AbstractHttpConfigurer::disable)
+                .authorizeHttpRequests(auth -> auth.anyRequest().denyAll());
+
         return http.build();
     }
 }

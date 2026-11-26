@@ -12,8 +12,6 @@ spring:
   flyway:
     enabled: true
 
-anonymous-user: test-user
-
 vault:
   address: http://127.0.0.1:8200
   token: test-vault-token
