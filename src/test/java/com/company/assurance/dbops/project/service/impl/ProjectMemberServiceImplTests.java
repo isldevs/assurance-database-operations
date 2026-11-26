@@ -51,6 +51,8 @@ public class ProjectMemberServiceImplTests {
 
     @Mock private ProjectAuthorizationService authorizationService;
 
+    @Mock private Clock clock;
+
     private ProjectMemberService service;
 
     @BeforeEach
