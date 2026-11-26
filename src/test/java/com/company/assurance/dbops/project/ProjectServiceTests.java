@@ -24,6 +24,9 @@ import com.company.assurance.dbops.datasource.engine.DatabaseEngine;
 import com.company.assurance.dbops.datasource.validation.TargetApprovalValidator;
 import com.company.assurance.dbops.datasource.validation.TargetNotApprovedException;
 import com.company.assurance.dbops.environment.Environment;
+import com.company.assurance.dbops.project.authorization.ProjectAuthorizationService;
+import com.company.assurance.dbops.project.authorization.ProjectPermission;
+import com.company.assurance.dbops.project.authorization.ProjectRole;
 import com.company.assurance.dbops.project.data.request.CreateProjectRequest;
 import com.company.assurance.dbops.project.data.request.MapDataSourceRequest;
 import com.company.assurance.dbops.project.data.request.MapEnvironmentRequest;
@@ -32,8 +35,11 @@ import com.company.assurance.dbops.project.data.response.ProjectDetailResponse;
 import com.company.assurance.dbops.project.entity.Project;
 import com.company.assurance.dbops.project.entity.ProjectDataSourceMapping;
 import com.company.assurance.dbops.project.entity.ProjectEnvironmentMapping;
+import com.company.assurance.dbops.project.entity.ProjectMember;
 import com.company.assurance.dbops.project.entity.ProjectStatus;
 import com.company.assurance.dbops.project.entity.PromotionMode;
+import com.company.assurance.dbops.project.exception.ProjectAccessDeniedException;
+import com.company.assurance.dbops.project.repository.ProjectMemberRepository;
 import com.company.assurance.dbops.project.repository.ProjectRepository;
 import com.company.assurance.dbops.project.service.ProjectService;
 import com.company.assurance.dbops.security.CustomSecurityContextHolder;
@@ -42,6 +48,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -49,6 +56,10 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 @ExtendWith(MockitoExtension.class)
 class ProjectServiceTests {
@@ -64,11 +75,18 @@ class ProjectServiceTests {
     @Mock private DataSourceConnectionTester connectionTester;
     @Mock private CustomSecurityContextHolder customSecurityContextHolder;
     @Mock private TargetApprovalValidator targetApprovalValidator;
+    @Mock private ProjectAuthorizationService authorizationService;
+    @Mock private ProjectMemberRepository projectMemberRepository;
 
     private ProjectService projectService;
 
     @BeforeEach
     void setUp() {
+        var authentication =
+                UsernamePasswordAuthenticationToken.authenticated(
+                        "test-user", null, List.of(new SimpleGrantedAuthority("PROJECT_CREATE")));
+
+        SecurityContextHolder.getContext().setAuthentication(authentication);
         lenient().when(customSecurityContextHolder.currentUser()).thenReturn("test-user");
 
         projectService =
@@ -80,26 +98,62 @@ class ProjectServiceTests {
                         connectionTester,
                         targetApprovalValidator,
                         customSecurityContextHolder,
-                        Clock.fixed(NOW, ZoneOffset.UTC));
+                        Clock.fixed(NOW, ZoneOffset.UTC),
+                        authorizationService,
+                        projectMemberRepository);
+    }
+
+    @BeforeEach
+    void setUpSecurityContext() {
+        authenticateWithProjectCreate();
+    }
+
+    @AfterEach
+    void clearSecurityContext() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @AfterEach
+    void tearDown() {
+        SecurityContextHolder.clearContext();
     }
 
     @Test
     void createProjectNormalizesCode() {
+        when(authorizationService.requireAuthenticatedUserId()).thenReturn("test-user");
         var response =
                 projectService.createProject(
                         new CreateProjectRequest("wing_core", "Core Banking", "Core Team"));
 
-        ArgumentCaptor<Project> captor = ArgumentCaptor.forClass(Project.class);
-        verify(projectRepository).insert(captor.capture());
-        assertEquals("WING_CORE", captor.getValue().projectCode());
-        assertEquals("test-user", captor.getValue().createdBy());
-        assertEquals(PromotionMode.SEQUENTIAL, captor.getValue().promotionMode());
+        ArgumentCaptor<Project> projectCaptor = ArgumentCaptor.forClass(Project.class);
+
+        verify(projectRepository).insert(projectCaptor.capture());
+
+        Project project = projectCaptor.getValue();
+
+        assertEquals("WING_CORE", project.projectCode());
+        assertEquals("test-user", project.createdBy());
+        assertEquals(PromotionMode.SEQUENTIAL, project.promotionMode());
+
         assertEquals("WING_CORE", response.projectCode());
         assertEquals("test-user", response.createdBy());
+
+        ArgumentCaptor<ProjectMember> memberCaptor = ArgumentCaptor.forClass(ProjectMember.class);
+
+        verify(projectMemberRepository).insert(memberCaptor.capture());
+
+        ProjectMember member = memberCaptor.getValue();
+
+        assertEquals(project.id(), member.projectId());
+        assertEquals("test-user", member.userId());
+        assertEquals("test-user", member.createdBy());
+        assertEquals(ProjectRole.PROJECT_ADMIN, member.role());
+        assertTrue(member.enabled());
     }
 
     @Test
     void createProjectAcceptsIndependentPromotionMode() {
+        when(authorizationService.requireAuthenticatedUserId()).thenReturn("test-user");
         var response =
                 projectService.createProject(
                         new CreateProjectRequest(
@@ -108,10 +162,50 @@ class ProjectServiceTests {
                                 "Core Team",
                                 PromotionMode.INDEPENDENT));
 
-        ArgumentCaptor<Project> captor = ArgumentCaptor.forClass(Project.class);
-        verify(projectRepository).insert(captor.capture());
-        assertEquals(PromotionMode.INDEPENDENT, captor.getValue().promotionMode());
+        ArgumentCaptor<Project> projectCaptor = ArgumentCaptor.forClass(Project.class);
+
+        verify(projectRepository).insert(projectCaptor.capture());
+
+        assertEquals(PromotionMode.INDEPENDENT, projectCaptor.getValue().promotionMode());
+
         assertEquals(PromotionMode.INDEPENDENT, response.promotionMode());
+
+        verify(projectMemberRepository).insert(any(ProjectMember.class));
+    }
+
+    @Test
+    void createProjectRejectsUserWithoutGlobalAuthority() {
+        var authentication =
+                UsernamePasswordAuthenticationToken.authenticated(
+                        "test-user", null, List.of(new SimpleGrantedAuthority("ROLE_USER")));
+
+        SecurityContextHolder.getContext().setAuthentication(authentication);
+
+        assertThrows(
+                AccessDeniedException.class,
+                () ->
+                        projectService.createProject(
+                                new CreateProjectRequest(
+                                        "wing_core", "Core Banking", "Core Team")));
+
+        verifyNoInteractions(projectRepository, projectMemberRepository);
+    }
+
+    @Test
+    void createProjectInsertsProjectBeforeCreatorMembership() {
+        // Arrange: return a valid authenticated user ID.
+        when(authorizationService.requireAuthenticatedUserId()).thenReturn("test-user");
+
+        // Act: create the project.
+        projectService.createProject(
+                new CreateProjectRequest("wing_core", "Core Banking", "Core Team"));
+
+        // Assert: project must be inserted before creator membership.
+        InOrder ordered = inOrder(projectRepository, projectMemberRepository);
+
+        ordered.verify(projectRepository).insert(any(Project.class));
+
+        ordered.verify(projectMemberRepository).insert(any(ProjectMember.class));
     }
 
     @Test
@@ -446,5 +540,61 @@ class ProjectServiceTests {
                 "test-user",
                 NOW,
                 NOW);
+    }
+
+    @Test
+    void rejectsUnauthorizedEnvironmentMappingBeforeRepositoryAccess() {
+        String projectId = "project-001";
+
+        doThrow(new ProjectAccessDeniedException())
+                .when(authorizationService)
+                .requirePermission(projectId, ProjectPermission.ENVIRONMENT_MANAGE);
+
+        assertThrows(
+                ProjectAccessDeniedException.class,
+                () -> projectService.mapEnvironment(projectId, null));
+
+        verifyNoInteractions(projectRepository);
+    }
+
+    @Test
+    void rejectsUnauthorizedDataSourceMappingBeforeRepositoryAccess() {
+        String projectId = "project-001";
+
+        doThrow(new ProjectAccessDeniedException())
+                .when(authorizationService)
+                .requirePermission(projectId, ProjectPermission.DATASOURCE_MANAGE);
+
+        assertThrows(
+                ProjectAccessDeniedException.class,
+                () -> projectService.mapDataSource(projectId, null));
+
+        verifyNoInteractions(
+                projectRepository, dataSourceRepository, targetApprovalValidator, secretRefFactory);
+    }
+
+    @Test
+    void rejectsUnauthorizedConnectionTestBeforeVaultAccess() {
+        String projectId = "project-001";
+        String mappingId = "mapping-001";
+
+        doThrow(new ProjectAccessDeniedException())
+                .when(authorizationService)
+                .requirePermission(projectId, ProjectPermission.CONNECTION_TEST);
+
+        assertThrows(
+                ProjectAccessDeniedException.class,
+                () -> projectService.testDataSourceConnection(projectId, mappingId));
+
+        verifyNoInteractions(
+                projectRepository, secretResolver, connectionTester, targetApprovalValidator);
+    }
+
+    private static void authenticateWithProjectCreate() {
+        var authentication =
+                UsernamePasswordAuthenticationToken.authenticated(
+                        "test-user", null, List.of(new SimpleGrantedAuthority("PROJECT_CREATE")));
+
+        SecurityContextHolder.getContext().setAuthentication(authentication);
     }
 }

@@ -320,4 +320,40 @@ public class ProjectRepository {
                 rs.getTimestamp("created_at").toInstant(),
                 rs.getTimestamp("updated_at").toInstant());
     }
+
+    public List<Project> findAccessibleByUserId(String userId) {
+        return jdbcClient
+                .sql(
+                        """
+                        SELECT p.id,
+                               p.project_code,
+                               p.project_name,
+                               p.owner_name,
+                               p.status,
+                               p.promotion_mode,
+                               p.created_by,
+                               p.created_at,
+                               p.updated_at
+                        FROM db_project p
+                        INNER JOIN db_project_member pm
+                            ON pm.project_id = p.id
+                        WHERE pm.user_id = :userId
+                          AND pm.enabled = TRUE
+                        ORDER BY p.project_code
+                        """)
+                .param("userId", userId)
+                .query(
+                        (rs, ignored) ->
+                                new Project(
+                                        rs.getString("id"),
+                                        rs.getString("project_code"),
+                                        rs.getString("project_name"),
+                                        rs.getString("owner_name"),
+                                        ProjectStatus.valueOf(rs.getString("status")),
+                                        PromotionMode.valueOf(rs.getString("promotion_mode")),
+                                        rs.getString("created_by"),
+                                        rs.getTimestamp("created_at").toInstant(),
+                                        rs.getTimestamp("updated_at").toInstant()))
+                .list();
+    }
 }

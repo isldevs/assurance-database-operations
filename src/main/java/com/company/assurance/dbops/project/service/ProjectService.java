@@ -11,6 +11,9 @@ import com.company.assurance.dbops.datasource.connection.DataSourceConnectionTes
 import com.company.assurance.dbops.datasource.engine.DatabaseEngine;
 import com.company.assurance.dbops.datasource.validation.TargetApprovalValidator;
 import com.company.assurance.dbops.environment.Environment;
+import com.company.assurance.dbops.project.authorization.ProjectAuthorizationService;
+import com.company.assurance.dbops.project.authorization.ProjectPermission;
+import com.company.assurance.dbops.project.authorization.ProjectRole;
 import com.company.assurance.dbops.project.data.request.CreateProjectRequest;
 import com.company.assurance.dbops.project.data.request.MapDataSourceRequest;
 import com.company.assurance.dbops.project.data.request.MapEnvironmentRequest;
@@ -22,10 +25,12 @@ import com.company.assurance.dbops.project.data.response.ProjectSummaryResponse;
 import com.company.assurance.dbops.project.entity.Project;
 import com.company.assurance.dbops.project.entity.ProjectDataSourceMapping;
 import com.company.assurance.dbops.project.entity.ProjectEnvironmentMapping;
+import com.company.assurance.dbops.project.entity.ProjectMember;
 import com.company.assurance.dbops.project.entity.ProjectStatus;
 import com.company.assurance.dbops.project.entity.PromotionMode;
 import com.company.assurance.dbops.project.exception.ProjectDataSourceNotFoundException;
 import com.company.assurance.dbops.project.exception.ProjectNotFoundException;
+import com.company.assurance.dbops.project.repository.ProjectMemberRepository;
 import com.company.assurance.dbops.project.repository.ProjectRepository;
 import com.company.assurance.dbops.security.CustomSecurityContextHolder;
 import java.time.Clock;
@@ -37,6 +42,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.dao.DataAccessException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -51,6 +59,8 @@ public class ProjectService {
     private final TargetApprovalValidator targetApprovalValidator;
     private final CustomSecurityContextHolder securityContextHolder;
     private final Clock clock;
+    private final ProjectAuthorizationService authorizationService;
+    private final ProjectMemberRepository projectMemberRepository;
 
     public ProjectService(
             ProjectRepository projectRepository,
@@ -60,7 +70,9 @@ public class ProjectService {
             DataSourceConnectionTester connectionTester,
             TargetApprovalValidator targetApprovalValidator,
             CustomSecurityContextHolder securityContextHolder,
-            Clock clock) {
+            Clock clock,
+            ProjectAuthorizationService authorizationService,
+            ProjectMemberRepository projectMemberRepository) {
 
         this.projectRepository = projectRepository;
         this.dataSourceRepository = dataSourceRepository;
@@ -70,16 +82,30 @@ public class ProjectService {
         this.targetApprovalValidator = targetApprovalValidator;
         this.securityContextHolder = securityContextHolder;
         this.clock = clock;
+        this.authorizationService = authorizationService;
+        this.projectMemberRepository = projectMemberRepository;
     }
 
     @Transactional
     public ProjectSummaryResponse createProject(CreateProjectRequest request) {
+        String userId = authorizationService.requireAuthenticatedUserId();
+
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+
+        if (authentication == null
+                || authentication.getAuthorities().stream()
+                        .noneMatch(
+                                authority -> "PROJECT_CREATE".equals(authority.getAuthority()))) {
+            throw new AccessDeniedException("Project creation denied");
+        }
+
         String projectCode = normalizeCode(request.projectCode(), "projectCode");
         Instant now = clock.instant();
+        String projectId = UUID.randomUUID().toString();
 
         Project project =
                 new Project(
-                        UUID.randomUUID().toString(),
+                        projectId,
                         projectCode,
                         request.projectName().strip(),
                         request.ownerName().strip(),
@@ -87,34 +113,68 @@ public class ProjectService {
                         request.promotionMode() == null
                                 ? PromotionMode.SEQUENTIAL
                                 : request.promotionMode(),
-                        securityContextHolder.currentUser(),
+                        userId,
                         now,
                         now);
+
         projectRepository.insert(project);
+
+        ProjectMember creatorMembership =
+                new ProjectMember(
+                        UUID.randomUUID().toString(),
+                        projectId,
+                        userId,
+                        ProjectRole.PROJECT_ADMIN,
+                        true,
+                        userId,
+                        now);
+        projectMemberRepository.insert(creatorMembership);
+
         return toSummary(project);
     }
 
     @Transactional(readOnly = true)
     public List<ProjectSummaryResponse> listProjects() {
-        return projectRepository.findAll().stream().map(ProjectService::toSummary).toList();
+        String userId = authorizationService.requireAuthenticatedUserId();
+
+        return projectRepository.findAccessibleByUserId(userId).stream()
+                .map(ProjectService::toSummary)
+                .toList();
     }
 
+    /**
+     * The authorization check must run before the project lookup or related queries. This avoids
+     * exposing project existence to users who are not members.
+     */
     @Transactional(readOnly = true)
     public ProjectDetailResponse getProject(String projectId) {
+        authorizationService.requirePermission(projectId, ProjectPermission.PROJECT_READ);
+
         Project project = requireProject(projectId);
+
         List<ProjectEnvironmentMapping> environments =
                 projectRepository.findEnvironments(project.id());
+
         List<ProjectDataSourceMapping> dataSources =
                 projectRepository.findDataSources(project.id());
+
         return toDetail(project, environments, dataSources);
     }
 
     @Transactional
     public ProjectEnvironmentResponse mapEnvironment(
             String projectId, MapEnvironmentRequest request) {
+
+        // 1. Authorization must be the first operation.
+        authorizationService.requirePermission(projectId, ProjectPermission.ENVIRONMENT_MANAGE);
+
+        // 2. Load project only after authorization succeeds.
         Project project = requireProject(projectId);
+
+        // 3. Read requested environment.
         Environment environment = request.environment();
 
+        // 4. Create environment mapping.
         ProjectEnvironmentMapping mapping =
                 new ProjectEnvironmentMapping(
                         UUID.randomUUID().toString(),
@@ -122,21 +182,29 @@ public class ProjectService {
                         environment,
                         request.enabledOrDefault(),
                         clock.instant());
+        // 5. Persist mapping.
         projectRepository.insertEnvironment(mapping);
+        // 6. Update project timestamp.
         projectRepository.touchProject(project.id(), clock.instant());
+
         return new ProjectEnvironmentResponse(mapping.environment(), mapping.enabled(), List.of());
     }
 
     @Transactional
     public ProjectDataSourceResponse mapDataSource(String projectId, MapDataSourceRequest request) {
+        // 1. Authorize before reading project or datasource metadata.
+        authorizationService.requirePermission(projectId, ProjectPermission.DATASOURCE_MANAGE);
 
+        // 2. Load project.
         Project project = requireProject(projectId);
         Environment environment = request.environment();
 
         String dataSourceCode = normalizeCode(request.dataSourceCode(), "dataSourceCode");
 
+        // 3. Build the datasource key.
         DataSourceKey key = new DataSourceKey(project.projectCode(), environment, dataSourceCode);
 
+        // 4. Load datasource definition.
         DataSource definition =
                 dataSourceRepository
                         .findByCode(key.dataSourceCode())
@@ -147,12 +215,14 @@ public class ProjectService {
                     "Data source is disabled: " + definition.dataSourceCode());
         }
 
+        // 5. Validate JDBC URL and approved target.
         String jdbcUrl = request.jdbcUrl().strip();
 
         validateJdbcUrl(definition.engine(), jdbcUrl);
 
         targetApprovalValidator.assertApproved(key, definition.engine(), jdbcUrl);
 
+        // 6. Verify environment belongs to the project.
         ProjectEnvironmentMapping environmentMapping =
                 projectRepository
                         .findEnvironment(project.id(), environment)
@@ -162,12 +232,14 @@ public class ProjectService {
                                                 "Environment is not mapped to this project: "
                                                         + environment.name()));
 
+        // 7. Generate the server-controlled Vault secret reference.
         String secretRef =
                 secretRefFactory.forMapping(
                         key.projectCode(), key.environment().name(), key.dataSourceCode());
 
         Instant now = clock.instant();
 
+        // 8. Create mapping.
         ProjectDataSourceMapping mapping =
                 new ProjectDataSourceMapping(
                         UUID.randomUUID().toString(),
@@ -184,7 +256,10 @@ public class ProjectService {
                         now,
                         now);
 
+        // 9. Persist mapping.
         projectRepository.insertDataSource(mapping);
+
+        // 10. Update project timestamp.
         projectRepository.touchProject(project.id(), now);
 
         return toDataSourceResponse(mapping);
@@ -192,31 +267,40 @@ public class ProjectService {
 
     public ProjectDataSourceConnectionResponse testDataSourceConnection(
             String projectId, String projectDataSourceId) {
+        // 1. Authorize before accessing project metadata or Vault.
+        authorizationService.requirePermission(projectId, ProjectPermission.CONNECTION_TEST);
 
+        // 2. Load project.
         Project project = requireProject(projectId);
 
+        // 3. Load datasource mapping scoped to this project.
         ProjectDataSourceMapping mapping =
                 projectRepository
                         .findDataSource(projectId, projectDataSourceId)
                         .orElseThrow(
                                 () -> new ProjectDataSourceNotFoundException(projectDataSourceId));
 
+        // 4. Reject disabled datasource mappings.
         if (!mapping.enabled()) {
             throw new IllegalArgumentException(
                     "Project data source is disabled: " + projectDataSourceId);
         }
 
+        // 5. Build datasource key.
         DataSourceKey key =
                 new DataSourceKey(
                         project.projectCode(), mapping.environment(), mapping.dataSourceCode());
 
+        // 6. Verify the database target is approved.
         targetApprovalValidator.assertApproved(key, mapping.engine(), mapping.jdbcUrl());
 
         long startedAt = System.nanoTime();
 
+        // 7. Resolve credentials only after authorization and approval.
         DatabaseCredentials credentials = secretResolver.resolve(mapping.secretRef());
 
         try {
+            // 8. Execute connection test.
             boolean connected =
                     connectionTester.test(
                             key,
@@ -237,6 +321,7 @@ public class ProjectService {
                     mapping.id(), false, elapsedMs(startedAt), "Connection failed");
 
         } finally {
+            // 9. Always clear credential material.
             credentials.clearPassword();
         }
     }
