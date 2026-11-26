@@ -21,8 +21,8 @@ import com.company.assurance.dbops.datasource.api.entity.DataSource;
 import com.company.assurance.dbops.datasource.api.repository.DataSourceRepository;
 import com.company.assurance.dbops.datasource.connection.DataSourceConnectionTester;
 import com.company.assurance.dbops.datasource.engine.DatabaseEngine;
+import com.company.assurance.dbops.datasource.validation.DBTargetPolicyNotApprovedException;
 import com.company.assurance.dbops.datasource.validation.TargetApprovalValidator;
-import com.company.assurance.dbops.datasource.validation.TargetNotApprovedException;
 import com.company.assurance.dbops.environment.Environment;
 import com.company.assurance.dbops.project.authorization.ProjectAuthorizationService;
 import com.company.assurance.dbops.project.authorization.ProjectPermission;
@@ -452,12 +452,12 @@ class ProjectServiceTests {
 
         DataSourceKey key = new DataSourceKey("WING_CORE", Environment.UAT, "CORE_DB");
 
-        doThrow(new TargetNotApprovedException())
+        doThrow(new DBTargetPolicyNotApprovedException())
                 .when(targetApprovalValidator)
                 .assertApproved(key, mapping.engine(), mapping.jdbcUrl());
 
         assertThrows(
-                TargetNotApprovedException.class,
+                DBTargetPolicyNotApprovedException.class,
                 () -> projectService.testDataSourceConnection("project-1", "mapping-1"));
 
         verifyNoInteractions(secretResolver, connectionTester);
@@ -488,7 +488,7 @@ class ProjectServiceTests {
 
         when(dataSourceRepository.findByCode("CORE_DB")).thenReturn(Optional.of(definition));
 
-        doThrow(new TargetNotApprovedException())
+        doThrow(new DBTargetPolicyNotApprovedException())
                 .when(targetApprovalValidator)
                 .assertApproved(key, DatabaseEngine.POSTGRESQL, jdbcUrl);
 
@@ -496,7 +496,7 @@ class ProjectServiceTests {
                 new MapDataSourceRequest(Environment.UAT, "CORE_DB", "public", jdbcUrl, true);
 
         assertThrows(
-                TargetNotApprovedException.class,
+                DBTargetPolicyNotApprovedException.class,
                 () -> projectService.mapDataSource("project-1", request));
 
         verify(projectRepository, never()).insertDataSource(any(ProjectDataSourceMapping.class));

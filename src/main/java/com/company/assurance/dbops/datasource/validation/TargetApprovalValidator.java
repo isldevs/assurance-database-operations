@@ -49,7 +49,7 @@ public final class TargetApprovalValidator {
                 || approved.engine() != engine
                 || !approved.jdbcUrl().equals(jdbcUrl)) {
 
-            throw new TargetNotApprovedException();
+            throw new DBTargetPolicyNotApprovedException();
         }
     }
 }

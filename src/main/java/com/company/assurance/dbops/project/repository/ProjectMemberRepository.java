@@ -3,7 +3,9 @@ package com.company.assurance.dbops.project.repository;
 import com.company.assurance.dbops.project.authorization.ProjectRole;
 import com.company.assurance.dbops.project.entity.ProjectMember;
 import com.company.assurance.dbops.project.exception.ProjectMemberAlreadyExistsException;
+import com.company.assurance.dbops.project.exception.ProjectNotFoundException;
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.dao.DuplicateKeyException;
@@ -131,21 +133,23 @@ public class ProjectMemberRepository {
                     .update();
 
         } catch (DuplicateKeyException ex) {
-            throw new ProjectMemberAlreadyExistsException(ex);
+            throw new ProjectMemberAlreadyExistsException();
         }
     }
 
-    public boolean updateRole(String projectId, String memberId, ProjectRole role) {
+    public boolean updateRole(
+            String projectId, String memberId, ProjectRole role, Instant createdAt) {
 
         return jdbcClient
                         .sql(
                                 """
                                 UPDATE db_project_member
-                                SET role_code = :role
+                                SET role_code = :role, created_at = :createdAt
                                 WHERE project_id = :projectId
                                   AND id = :memberId
                                 """)
                         .param("role", role.name())
+                        .param("createdAt", createdAt)
                         .param("projectId", projectId)
                         .param("memberId", memberId)
                         .update()
@@ -186,19 +190,49 @@ public class ProjectMemberRepository {
                 .single();
     }
 
-    public boolean lockProject(String projectId) {
+    public void lockProject(String projectId) {
+        jdbcClient
+                .sql(
+                        """
+                                SELECT id
+                                FROM db_project
+                                WHERE id = :projectId
+                                FOR UPDATE
+                                """)
+                .param("projectId", projectId)
+                .query(String.class)
+                .optional()
+                .orElseThrow(() -> new ProjectNotFoundException(projectId));
+    }
+
+    public Optional<ProjectMember> findByProjectIdAndMemberId(String projectId, String memberId) {
 
         return jdbcClient
                 .sql(
                         """
-                        SELECT id
-                        FROM db_project
-                        WHERE id = :projectId
-                        FOR UPDATE
+                        SELECT id,
+                               project_id,
+                               user_id,
+                               role_code,
+                               enabled,
+                               created_by,
+                               created_at
+                        FROM db_project_member
+                        WHERE project_id = :projectId
+                          AND id = :memberId
                         """)
                 .param("projectId", projectId)
-                .query(String.class)
-                .optional()
-                .isPresent();
+                .param("memberId", memberId)
+                .query(
+                        (rs, ignored) ->
+                                new ProjectMember(
+                                        rs.getString("id"),
+                                        rs.getString("project_id"),
+                                        rs.getString("user_id"),
+                                        ProjectRole.valueOf(rs.getString("role_code")),
+                                        rs.getBoolean("enabled"),
+                                        rs.getString("created_by"),
+                                        rs.getTimestamp("created_at").toInstant()))
+                .optional();
     }
 }

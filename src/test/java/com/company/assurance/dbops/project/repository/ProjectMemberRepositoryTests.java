@@ -1,5 +1,6 @@
 package com.company.assurance.dbops.project.repository;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -8,13 +9,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.company.assurance.dbops.project.authorization.ProjectRole;
 import com.company.assurance.dbops.project.entity.ProjectMember;
 import com.company.assurance.dbops.project.exception.ProjectMemberAlreadyExistsException;
+import com.company.assurance.dbops.project.exception.ProjectNotFoundException;
+import java.time.Clock;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,7 +31,9 @@ class ProjectMemberRepositoryTests {
 
     @Autowired private ProjectMemberRepository repository;
 
-    @Autowired private JdbcClient jdbcClient;
+    @Autowired private JdbcTemplate jdbcTemplate;
+
+    @Autowired private Clock clock;
 
     private String projectId;
     private String otherProjectId;
@@ -35,8 +41,8 @@ class ProjectMemberRepositoryTests {
     @BeforeEach
     void setUp() {
 
-        projectId = createProject();
-        otherProjectId = createProject();
+        projectId = createPersistedProject();
+        otherProjectId = createPersistedProject();
     }
 
     @Test
@@ -148,7 +154,7 @@ class ProjectMemberRepositoryTests {
 
         repository.insert(member);
 
-        assertTrue(repository.updateRole(projectId, member.id(), ProjectRole.DBA));
+        assertTrue(repository.updateRole(projectId, member.id(), ProjectRole.DBA, clock.instant()));
 
         assertEquals(
                 ProjectRole.DBA, repository.findById(projectId, member.id()).orElseThrow().role());
@@ -161,7 +167,9 @@ class ProjectMemberRepositoryTests {
 
         repository.insert(member);
 
-        assertFalse(repository.updateRole(projectId, member.id(), ProjectRole.PROJECT_ADMIN));
+        assertFalse(
+                repository.updateRole(
+                        projectId, member.id(), ProjectRole.PROJECT_ADMIN, clock.instant()));
 
         assertEquals(member, repository.findById(otherProjectId, member.id()).orElseThrow());
     }
@@ -247,52 +255,52 @@ class ProjectMemberRepositoryTests {
 
     @Test
     void locksExistingProject() {
-
-        assertTrue(repository.lockProject(projectId));
+        // Use an actual project ID inserted by your existing test fixture.
+        String projectId = createPersistedProject();
+        assertDoesNotThrow(() -> repository.lockProject(projectId));
     }
 
     @Test
-    void returnsFalseWhenProjectDoesNotExist() {
+    void throwsExceptionWhenProjectDoesNotExist() {
+        String projectId = UUID.randomUUID().toString();
 
-        assertFalse(repository.lockProject(UUID.randomUUID().toString()));
+        assertThrows(ProjectNotFoundException.class, () -> repository.lockProject(projectId));
     }
 
-    private String createProject() {
+    private String createPersistedProject() {
+        String projectId = UUID.randomUUID().toString();
+        String projectCode =
+                "TEST_"
+                        + UUID.randomUUID()
+                                .toString()
+                                .replace("-", "")
+                                .substring(0, 12)
+                                .toUpperCase(Locale.ROOT);
 
-        String id = UUID.randomUUID().toString();
+        jdbcTemplate.update(
+                """
+                INSERT INTO db_project (
+                    id,
+                    project_code,
+                    project_name,
+                    owner_name,
+                    status,
+                    promotion_mode,
+                    created_by,
+                    created_at,
+                    updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                """,
+                projectId,
+                projectCode,
+                "Repository Lock Test",
+                "Test Team",
+                "ACTIVE",
+                "SEQUENTIAL",
+                "test-user");
 
-        jdbcClient
-                .sql(
-                        """
-                        INSERT INTO db_project (
-                            id,
-                            project_code,
-                            project_name,
-                            owner_name,
-                            status,
-                            promotion_mode,
-                            created_by
-                        )
-                        VALUES (
-                            :id,
-                            :projectCode,
-                            :projectName,
-                            :ownerName,
-                            'ACTIVE',
-                            'SEQUENTIAL',
-                            :createdBy
-                        )
-                        """)
-                .param("id", id)
-                .param(
-                        "projectCode",
-                        "TEST_" + id.replace("-", "").toUpperCase(java.util.Locale.ROOT))
-                .param("projectName", "Authorization Test")
-                .param("ownerName", "Security Team")
-                .param("createdBy", "test-admin")
-                .update();
-
-        return id;
+        return projectId;
     }
 
     private static ProjectMember member(

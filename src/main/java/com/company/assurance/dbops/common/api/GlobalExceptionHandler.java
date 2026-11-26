@@ -1,12 +1,17 @@
 package com.company.assurance.dbops.common.api;
 
+import com.company.assurance.dbops.common.exception.BadRequestException;
 import com.company.assurance.dbops.datasource.api.exception.DataSourceAlreadyExistsException;
 import com.company.assurance.dbops.datasource.api.exception.DataSourceNotFoundException;
 import com.company.assurance.dbops.datasource.exception.VaultSecretException;
-import com.company.assurance.dbops.datasource.validation.TargetNotApprovedException;
+import com.company.assurance.dbops.datasource.validation.DBTargetPolicyNotApprovedException;
 import com.company.assurance.dbops.project.exception.DuplicateProjectMappingException;
+import com.company.assurance.dbops.project.exception.LastProjectAdministratorException;
+import com.company.assurance.dbops.project.exception.ProjectAccessDeniedException;
 import com.company.assurance.dbops.project.exception.ProjectAlreadyExistsException;
 import com.company.assurance.dbops.project.exception.ProjectDataSourceNotFoundException;
+import com.company.assurance.dbops.project.exception.ProjectMemberAlreadyExistsException;
+import com.company.assurance.dbops.project.exception.ProjectMemberNotFoundException;
 import com.company.assurance.dbops.project.exception.ProjectNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
@@ -140,9 +145,9 @@ public class GlobalExceptionHandler {
                                 correlationId(request)));
     }
 
-    @ExceptionHandler(TargetNotApprovedException.class)
+    @ExceptionHandler(DBTargetPolicyNotApprovedException.class)
     ResponseEntity<ApiResponse<Void>> handleTargetNotApproved(
-            TargetNotApprovedException ex, HttpServletRequest request) {
+            DBTargetPolicyNotApprovedException ex, HttpServletRequest request) {
 
         String correlationId = correlationId(request);
 
@@ -153,6 +158,65 @@ public class GlobalExceptionHandler {
                         ApiResponse.fail(
                                 ApiError.of("TARGET_NOT_APPROVED", ex.getMessage()),
                                 correlationId));
+    }
+
+    @ExceptionHandler(ProjectMemberNotFoundException.class)
+    ResponseEntity<ApiResponse<Void>> handleProjectMemberNotFound(
+            ProjectMemberNotFoundException ex, HttpServletRequest request) {
+
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(
+                        ApiResponse.fail(
+                                ApiError.of("PROJECT_MEMBER_NOT_FOUND", "Project member not found"),
+                                correlationId(request)));
+    }
+
+    @ExceptionHandler(LastProjectAdministratorException.class)
+    ResponseEntity<ApiResponse<Void>> handleLastProjectAdministrator(
+            LastProjectAdministratorException ex, HttpServletRequest request) {
+
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(
+                        ApiResponse.fail(
+                                ApiError.of(
+                                        "LAST_PROJECT_ADMINISTRATOR",
+                                        "At least one enabled project administrator is required"),
+                                correlationId(request)));
+    }
+
+    @ExceptionHandler(ProjectMemberAlreadyExistsException.class)
+    ResponseEntity<ApiResponse<Void>> handleProjectMemberAlreadyExists(
+            ProjectMemberAlreadyExistsException ex, HttpServletRequest request) {
+
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(
+                        ApiResponse.fail(
+                                ApiError.of(
+                                        "PROJECT_MEMBER_ALREADY_EXISTS",
+                                        "Project membership already exists"),
+                                correlationId(request)));
+    }
+
+    @ExceptionHandler(ProjectAccessDeniedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleProjectAccessDenied(
+            ProjectAccessDeniedException exception, HttpServletRequest request) {
+
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(
+                        ApiResponse.fail(
+                                ApiError.of(
+                                        "PROJECT_ACCESS_DENIED",
+                                        "You do not have permission to perform this operation"),
+                                correlationId(request)));
+    }
+
+    @ExceptionHandler(BadRequestException.class)
+    public ResponseEntity<ApiResponse<Void>> handleBadRequest(
+            BadRequestException exception, HttpServletRequest request) {
+
+        ApiError error = ApiError.of(exception.getCode(), exception.getMessage());
+
+        return ResponseEntity.badRequest().body(ApiResponse.fail(error, correlationId(request)));
     }
 
     private static String correlationId(HttpServletRequest request) {

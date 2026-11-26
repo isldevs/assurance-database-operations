@@ -1,5 +1,6 @@
 package com.company.assurance.dbops.project.service;
 
+import com.company.assurance.dbops.common.exception.BadRequestException;
 import com.company.assurance.dbops.datasource.DataSourceKey;
 import com.company.assurance.dbops.datasource.DataSourceSecretResolver;
 import com.company.assurance.dbops.datasource.DatabaseCredentials;
@@ -218,7 +219,7 @@ public class ProjectService {
         // 5. Validate JDBC URL and approved target.
         String jdbcUrl = request.jdbcUrl().strip();
 
-        validateJdbcUrl(definition.engine(), jdbcUrl);
+        validateJdbcUrl(dataSourceCode, definition.engine(), jdbcUrl);
 
         targetApprovalValidator.assertApproved(key, definition.engine(), jdbcUrl);
 
@@ -398,15 +399,17 @@ public class ProjectService {
                 mapping.enabled());
     }
 
-    private static void validateJdbcUrl(DatabaseEngine engine, String jdbcUrl) {
+    private static void validateJdbcUrl(
+            String dataSourceCode, DatabaseEngine engine, String jdbcUrl) {
         boolean compatible =
                 switch (engine) {
                     case ORACLE -> jdbcUrl.startsWith("jdbc:oracle:thin:@");
                     case POSTGRESQL -> jdbcUrl.startsWith("jdbc:postgresql://");
                 };
         if (!compatible) {
-            throw new IllegalArgumentException(
-                    "JDBC URL prefix must match engine " + engine.name());
+            throw new BadRequestException(
+                    "INVALID_JDBC_URL",
+                    dataSourceCode + " with JDBC URL must match " + engine.getValue() + " engine");
         }
     }
 
@@ -416,7 +419,7 @@ public class ProjectService {
 
     private static String normalizeCode(String value, String fieldName) {
         if (value == null || value.isBlank()) {
-            throw new IllegalArgumentException(fieldName + " is required");
+            throw new BadRequestException("INVALID_PROJECT_CODE", fieldName + " is required");
         }
         return value.strip().toUpperCase(Locale.ROOT);
     }

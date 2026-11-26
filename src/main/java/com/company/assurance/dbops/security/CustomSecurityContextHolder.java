@@ -11,6 +11,14 @@ public class CustomSecurityContextHolder {
 
     private final AuthenticationTrustResolver trustResolver = new AuthenticationTrustResolverImpl();
 
+    /*
+     * TODO:
+     * Ensure the authenticated principal uses the canonical user service identity
+     * rather than a mutable username or email address.
+     *
+     * If multiple service issuers are supported, distinguish identities
+     * using the trusted issuer and subject combination.
+     */
     public String currentUser() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 

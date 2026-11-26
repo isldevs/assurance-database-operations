@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-import com.company.assurance.dbops.datasource.validation.TargetNotApprovedException;
+import com.company.assurance.dbops.datasource.validation.DBTargetPolicyNotApprovedException;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -24,7 +24,8 @@ class GlobalExceptionHandlerTests {
         request.setAttribute(CorrelationIdFilter.REQUEST_ATTRIBUTE, correlationId);
 
         var response =
-                exceptionHandler.handleTargetNotApproved(new TargetNotApprovedException(), request);
+                exceptionHandler.handleTargetNotApproved(
+                        new DBTargetPolicyNotApprovedException(), request);
 
         assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
 

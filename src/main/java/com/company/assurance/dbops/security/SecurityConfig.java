@@ -2,6 +2,7 @@ package com.company.assurance.dbops.security;
 
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Arrays;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;
@@ -22,6 +23,17 @@ import org.springframework.security.web.SecurityFilterChain;
 
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfig {
+
+    private final CustomAuthenticationEntryPoint authenticationEntryPoint;
+    private final CustomAccessDeniedHandler accessDeniedHandler;
+
+    @Autowired
+    public SecurityConfig(
+            CustomAuthenticationEntryPoint authenticationEntryPoint,
+            CustomAccessDeniedHandler accessDeniedHandler) {
+        this.authenticationEntryPoint = authenticationEntryPoint;
+        this.accessDeniedHandler = accessDeniedHandler;
+    }
 
     @Bean
     ApplicationRunner securityProfileGuard(Environment environment) {
@@ -47,6 +59,10 @@ public class SecurityConfig {
         http.csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(
                         session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .exceptionHandling(
+                        ex ->
+                                ex.authenticationEntryPoint(authenticationEntryPoint)
+                                        .accessDeniedHandler(accessDeniedHandler))
                 .authorizeHttpRequests(
                         auth ->
                                 auth.requestMatchers("/actuator/health", "/actuator/info")
@@ -55,7 +71,7 @@ public class SecurityConfig {
                                         .hasAuthority("PROJECT_CREATE")
                                         .anyRequest()
                                         .authenticated())
-                .httpBasic(Customizer.withDefaults());
+                .httpBasic(basic -> basic.authenticationEntryPoint(authenticationEntryPoint));
 
         return http.build();
     }
@@ -106,6 +122,21 @@ public class SecurityConfig {
         return http.build();
     }
 
+    /*
+     * TODO:
+     * Validate the target user against the existing service
+     * before creating project membership.
+     *
+     * Requirements:
+     * - Resolve an immutable user identifier, scoped by issuer.
+     * - Confirm the account exists, is active, and is eligible for access.
+     * - Reject unknown, disabled, or ineligible identities.
+     * - Fail closed when service validation is required but unavailable.
+     * - Never log credentials, access tokens, or sensitive IAM responses.
+     *
+     * Target user IDs are not currently verified against enterprise IAM.
+     * Production deployment must not permit unverified membership creation.
+     */
     @Bean
     @Profile("oauth2 & !local & !test")
     SecurityFilterChain oauth2SecurityFilterChain(HttpSecurity http) {

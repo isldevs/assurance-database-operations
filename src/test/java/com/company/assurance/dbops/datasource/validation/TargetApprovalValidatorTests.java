@@ -40,14 +40,14 @@ public class TargetApprovalValidatorTests {
     @Test
     void rejectsMissingApproval() {
         assertThrows(
-                TargetNotApprovedException.class,
+                DBTargetPolicyNotApprovedException.class,
                 () -> validator(registration(APPROVED_URL), List.of()));
     }
 
     @Test
     void rejectsDifferentUrl() {
         assertThrows(
-                TargetNotApprovedException.class,
+                DBTargetPolicyNotApprovedException.class,
                 () ->
                         validator(
                                 registration("jdbc:postgresql://127.0.0.1:2/other"),
@@ -57,7 +57,7 @@ public class TargetApprovalValidatorTests {
     @Test
     void rejectsApprovalForDifferentEnvironment() {
         assertThrows(
-                TargetNotApprovedException.class,
+                DBTargetPolicyNotApprovedException.class,
                 () ->
                         validator(
                                 registration(APPROVED_URL),
@@ -117,7 +117,7 @@ public class TargetApprovalValidatorTests {
         DataSourceKey key = new DataSourceKey("UNKNOWN_PROJECT", Environment.UAT, "CORE_DB");
 
         assertThrows(
-                TargetNotApprovedException.class,
+                DBTargetPolicyNotApprovedException.class,
                 () ->
                         dynamicValidator()
                                 .assertApproved(key, DatabaseEngine.POSTGRESQL, APPROVED_URL));
@@ -128,7 +128,7 @@ public class TargetApprovalValidatorTests {
         DataSourceKey key = new DataSourceKey("DEMO", Environment.STAGE3, "CORE_DB");
 
         assertThrows(
-                TargetNotApprovedException.class,
+                DBTargetPolicyNotApprovedException.class,
                 () ->
                         dynamicValidator()
                                 .assertApproved(key, DatabaseEngine.POSTGRESQL, APPROVED_URL));
@@ -139,7 +139,7 @@ public class TargetApprovalValidatorTests {
         DataSourceKey key = new DataSourceKey("DEMO", Environment.UAT, "PAYMENT_DB");
 
         assertThrows(
-                TargetNotApprovedException.class,
+                DBTargetPolicyNotApprovedException.class,
                 () ->
                         dynamicValidator()
                                 .assertApproved(key, DatabaseEngine.POSTGRESQL, APPROVED_URL));
@@ -148,7 +148,7 @@ public class TargetApprovalValidatorTests {
     @Test
     void rejectsIncorrectEngine() {
         assertThrows(
-                TargetNotApprovedException.class,
+                DBTargetPolicyNotApprovedException.class,
                 () ->
                         dynamicValidator()
                                 .assertApproved(APPROVED_KEY, DatabaseEngine.ORACLE, APPROVED_URL));
@@ -169,7 +169,7 @@ public class TargetApprovalValidatorTests {
             })
     void rejectsModifiedJdbcUrl(String jdbcUrl) {
         assertThrows(
-                TargetNotApprovedException.class,
+                DBTargetPolicyNotApprovedException.class,
                 () ->
                         dynamicValidator()
                                 .assertApproved(APPROVED_KEY, DatabaseEngine.POSTGRESQL, jdbcUrl));
@@ -183,7 +183,7 @@ public class TargetApprovalValidatorTests {
                         new DatabaseOperationsProperties(3, List.of()));
 
         assertThrows(
-                TargetNotApprovedException.class,
+                DBTargetPolicyNotApprovedException.class,
                 () ->
                         validator.assertApproved(
                                 APPROVED_KEY, DatabaseEngine.POSTGRESQL, APPROVED_URL));
@@ -204,7 +204,7 @@ public class TargetApprovalValidatorTests {
                         new DatabaseOperationsProperties(3, List.of()));
 
         assertThrows(
-                TargetNotApprovedException.class,
+                DBTargetPolicyNotApprovedException.class,
                 () ->
                         updatedPolicy.assertApproved(
                                 APPROVED_KEY, DatabaseEngine.POSTGRESQL, APPROVED_URL));

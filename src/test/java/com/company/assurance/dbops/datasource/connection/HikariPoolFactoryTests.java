@@ -9,8 +9,8 @@ import com.company.assurance.dbops.datasource.config.DatabaseOperationsPropertie
 import com.company.assurance.dbops.datasource.config.PoolProperties;
 import com.company.assurance.dbops.datasource.config.TargetApprovalProperties;
 import com.company.assurance.dbops.datasource.engine.DatabaseEngine;
+import com.company.assurance.dbops.datasource.validation.DBTargetPolicyNotApprovedException;
 import com.company.assurance.dbops.datasource.validation.TargetApprovalValidator;
-import com.company.assurance.dbops.datasource.validation.TargetNotApprovedException;
 import com.company.assurance.dbops.environment.Environment;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
@@ -42,7 +42,9 @@ class HikariPoolFactoryTests {
                         true,
                         new PoolProperties(1, 0, 3000, 1000, 60000, 1800000, 0));
 
-        assertThrows(TargetNotApprovedException.class, () -> factory.create(registration).close());
+        assertThrows(
+                DBTargetPolicyNotApprovedException.class,
+                () -> factory.create(registration).close());
 
         verifyNoInteractions(meterRegistry);
     }

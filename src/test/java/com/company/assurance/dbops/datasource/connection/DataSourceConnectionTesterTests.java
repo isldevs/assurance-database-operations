@@ -10,8 +10,8 @@ import com.company.assurance.dbops.datasource.config.DatabaseOperationsPropertie
 import com.company.assurance.dbops.datasource.config.TargetApprovalProperties;
 import com.company.assurance.dbops.datasource.config.TargetApprovalProperties.ApprovedTarget;
 import com.company.assurance.dbops.datasource.engine.DatabaseEngine;
+import com.company.assurance.dbops.datasource.validation.DBTargetPolicyNotApprovedException;
 import com.company.assurance.dbops.datasource.validation.TargetApprovalValidator;
-import com.company.assurance.dbops.datasource.validation.TargetNotApprovedException;
 import com.company.assurance.dbops.environment.Environment;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,7 +55,7 @@ class DataSourceConnectionTesterTests {
         char[] password = "test-password".toCharArray();
 
         assertThrows(
-                TargetNotApprovedException.class,
+                DBTargetPolicyNotApprovedException.class,
                 () ->
                         connectionTester.test(
                                 KEY,
@@ -73,7 +73,7 @@ class DataSourceConnectionTesterTests {
         char[] password = "test-password".toCharArray();
 
         assertThrows(
-                TargetNotApprovedException.class,
+                DBTargetPolicyNotApprovedException.class,
                 () ->
                         connectionTester.test(
                                 KEY, DatabaseEngine.ORACLE, APPROVED_URL, "test-user", password));
@@ -90,7 +90,7 @@ class DataSourceConnectionTesterTests {
         char[] password = "test-password".toCharArray();
 
         assertThrows(
-                TargetNotApprovedException.class,
+                DBTargetPolicyNotApprovedException.class,
                 () ->
                         connectionTester.test(
                                 unapprovedKey,
