@@ -1,15 +1,17 @@
 package com.company.assurance.dbops.datasource.registry;
 
-import com.company.assurance.dbops.datasource.DataSourceKey;
-import com.company.assurance.dbops.datasource.config.DatabaseOperationsProperties;
-import com.company.assurance.dbops.datasource.connection.HikariPoolFactory;
-import com.zaxxer.hikari.HikariDataSource;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import com.company.assurance.dbops.datasource.DataSourceKey;
+import com.company.assurance.dbops.datasource.config.DatabaseOperationsProperties;
+import com.company.assurance.dbops.datasource.connection.HikariPoolFactory;
+import com.zaxxer.hikari.HikariDataSource;
 
 public final class DataSourceRegistry implements AutoCloseable {
     private static final Logger log = LoggerFactory.getLogger(DataSourceRegistry.class);
@@ -18,14 +20,14 @@ public final class DataSourceRegistry implements AutoCloseable {
     private final Map<DataSourceKey, HikariDataSource> ownedPools;
     private final AtomicBoolean closed = new AtomicBoolean();
 
-    public DataSourceRegistry(
-            DatabaseOperationsProperties properties, HikariPoolFactory poolFactory) {
+    public DataSourceRegistry(DatabaseOperationsProperties properties,
+                              HikariPoolFactory poolFactory) {
         Map<DataSourceKey, RegisteredDataSource> entries = new HashMap<>();
         Map<DataSourceKey, HikariDataSource> pools = new HashMap<>();
-        log.info(
-                "Initializing datasource registry: registrations={}, connectionBudget={}",
-                properties.registrations().size(),
-                properties.maximumTotalConnections());
+        log.info("Initializing datasource registry: registrations={}, connectionBudget={}",
+                 properties.registrations()
+                         .size(),
+                 properties.maximumTotalConnections());
 
         try {
             for (var definition : properties.registrations()) {
@@ -41,23 +43,22 @@ public final class DataSourceRegistry implements AutoCloseable {
                     throw new IllegalStateException("Duplicate enabled datasource registration");
                 }
 
-                log.info(
-                        "Registering datasource: key={}, engine={}, maxPoolSize={}",
-                        key,
-                        definition.engine(),
-                        definition.pool().maximumPoolSize());
+                log.info("Registering datasource: key={}, engine={}, maxPoolSize={}",
+                         key,
+                         definition.engine(),
+                         definition.pool()
+                                 .maximumPoolSize());
 
                 HikariDataSource pool = poolFactory.create(definition);
 
                 pools.put(key, pool);
 
-                entries.put(key, new RegisteredDataSource(key, definition.engine(), pool));
+                entries.put(key,
+                            new RegisteredDataSource(key,
+                                                     definition.engine(),
+                                                     pool));
 
-                log.info(
-                        "Datasource registered: key={}, engine={}, pool={}",
-                        key,
-                        definition.engine(),
-                        pool.getPoolName());
+                log.info("Datasource registered: key={}, engine={}, pool={}", key, definition.engine(), pool.getPoolName());
             }
 
             ownedPools = Map.copyOf(pools);
@@ -67,9 +68,9 @@ public final class DataSourceRegistry implements AutoCloseable {
 
         } catch (RuntimeException failure) {
             closePools(pools);
-            log.error(
-                    "Datasource registry initialization failed: errorType={}",
-                    failure.getClass().getSimpleName());
+            log.error("Datasource registry initialization failed: errorType={}",
+                      failure.getClass()
+                              .getSimpleName());
             throw failure;
         }
     }

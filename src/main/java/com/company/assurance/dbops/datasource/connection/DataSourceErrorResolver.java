@@ -6,18 +6,19 @@ import java.sql.SQLTimeoutException;
 
 public final class DataSourceErrorResolver {
 
-    private DataSourceErrorResolver() {}
+    private DataSourceErrorResolver() {
+    }
 
-    public static String resolve(String engine, SQLException ex) {
+    public static String resolve(String engine,
+                                 SQLException ex) {
         SQLException current = ex;
 
         while (current != null) {
-            String reason =
-                    switch (engine) {
-                        case "ORACLE" -> resolveOracle(current.getErrorCode());
-                        case "POSTGRESQL" -> resolvePostgres(current.getSQLState());
-                        default -> null;
-                    };
+            String reason = switch (engine) {
+                case "ORACLE" -> resolveOracle(current.getErrorCode());
+                case "POSTGRESQL" -> resolvePostgres(current.getSQLState());
+                default -> null;
+            };
 
             if (reason != null) {
                 return reason;

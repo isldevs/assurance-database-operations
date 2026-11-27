@@ -1,14 +1,15 @@
 package com.company.assurance.dbops.common.api;
 
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.mock.web.MockHttpServletRequest;
+
+import com.company.assurance.dbops.datasource.validation.DBTargetPolicyNotApprovedException;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-
-import com.company.assurance.dbops.datasource.validation.DBTargetPolicyNotApprovedException;
-import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpStatus;
-import org.springframework.mock.web.MockHttpServletRequest;
 
 class GlobalExceptionHandlerTests {
 
@@ -23,9 +24,7 @@ class GlobalExceptionHandlerTests {
 
         request.setAttribute(CorrelationIdFilter.REQUEST_ATTRIBUTE, correlationId);
 
-        var response =
-                exceptionHandler.handleTargetNotApproved(
-                        new DBTargetPolicyNotApprovedException(), request);
+        var response = exceptionHandler.handleTargetNotApproved(new DBTargetPolicyNotApprovedException(), request);
 
         assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
 
@@ -38,9 +37,13 @@ class GlobalExceptionHandlerTests {
         assertNull(body.data());
         assertNotNull(body.error());
 
-        assertEquals("TARGET_NOT_APPROVED", body.error().code());
+        assertEquals("TARGET_NOT_APPROVED",
+                     body.error()
+                             .code());
 
-        assertEquals("Database target is not approved", body.error().message());
+        assertEquals("Database target is not approved",
+                     body.error()
+                             .message());
 
         assertEquals(correlationId, body.correlationId());
     }

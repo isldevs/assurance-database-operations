@@ -1,14 +1,16 @@
 package com.company.assurance.dbops.datasource.api.repository;
 
-import com.company.assurance.dbops.datasource.api.entity.DataSource;
-import com.company.assurance.dbops.datasource.api.exception.DataSourceAlreadyExistsException;
-import com.company.assurance.dbops.datasource.engine.DatabaseEngine;
 import java.sql.Timestamp;
 import java.util.List;
 import java.util.Optional;
+
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+
+import com.company.assurance.dbops.datasource.api.entity.DataSource;
+import com.company.assurance.dbops.datasource.api.exception.DataSourceAlreadyExistsException;
+import com.company.assurance.dbops.datasource.engine.DatabaseEngine;
 
 /**
  * Uses {@link JdbcClient} to keep central datasource metadata access explicit and parameterized,
@@ -26,51 +28,46 @@ public class DataSourceRepository {
     }
 
     public Optional<DataSource> findById(String id) {
-        return jdbcClient
-                .sql(
-                        """
+        return jdbcClient.sql("""
                               SELECT id, DATA_SOURCE, data_source_name, engine, description,
                                      enabled, created_by, created_at, updated_at
                               FROM db_data_source
                               WHERE id = :id
                               """)
                 .param("id", id)
-                .query((rs, ignored) -> map(rs))
+                .query((rs,
+                        ignored) -> map(rs))
                 .optional();
     }
 
     public Optional<DataSource> findByCode(String dataSourceCode) {
-        return jdbcClient
-                .sql(
-                        """
+        return jdbcClient.sql("""
                               SELECT id, DATA_SOURCE, data_source_name, engine, description,
                                      enabled, created_by, created_at, updated_at
                               FROM db_data_source
                               WHERE DATA_SOURCE = :dataSourceCode
                               """)
                 .param("dataSourceCode", dataSourceCode)
-                .query((rs, ignored) -> map(rs))
+                .query((rs,
+                        ignored) -> map(rs))
                 .optional();
     }
 
     public List<DataSource> findAll() {
-        return jdbcClient
-                .sql(
-                        """
+        return jdbcClient.sql("""
                               SELECT id, DATA_SOURCE, data_source_name, engine, description,
                                      enabled, created_by, created_at, updated_at
                               FROM db_data_source
                               ORDER BY DATA_SOURCE
                               """)
-                .query((rs, ignored) -> map(rs))
+                .query((rs,
+                        ignored) -> map(rs))
                 .list();
     }
 
     public void insert(DataSource dataSource) {
         try {
-            jdbcClient
-                    .sql(
-                            """
+            jdbcClient.sql("""
                            INSERT INTO db_data_source
                                (id, DATA_SOURCE, data_source_name, engine, description,
                                 enabled, created_by, created_at, updated_at)
@@ -81,7 +78,9 @@ public class DataSourceRepository {
                     .param("id", dataSource.id())
                     .param("dataSourceCode", dataSource.dataSourceCode())
                     .param("dataSourceName", dataSource.dataSourceName())
-                    .param("engine", dataSource.engine().name())
+                    .param("engine",
+                           dataSource.engine()
+                                   .name())
                     .param("description", dataSource.description())
                     .param("enabled", dataSource.enabled())
                     .param("createdBy", dataSource.createdBy())
@@ -94,15 +93,16 @@ public class DataSourceRepository {
     }
 
     private static DataSource map(java.sql.ResultSet rs) throws java.sql.SQLException {
-        return new DataSource(
-                rs.getString("id"),
-                rs.getString("DATA_SOURCE"),
-                rs.getString("data_source_name"),
-                DatabaseEngine.valueOf(rs.getString("engine")),
-                rs.getString("description"),
-                rs.getBoolean("enabled"),
-                rs.getString("created_by"),
-                rs.getTimestamp("created_at").toInstant(),
-                rs.getTimestamp("updated_at").toInstant());
+        return new DataSource(rs.getString("id"),
+                              rs.getString("DATA_SOURCE"),
+                              rs.getString("data_source_name"),
+                              DatabaseEngine.valueOf(rs.getString("engine")),
+                              rs.getString("description"),
+                              rs.getBoolean("enabled"),
+                              rs.getString("created_by"),
+                              rs.getTimestamp("created_at")
+                                      .toInstant(),
+                              rs.getTimestamp("updated_at")
+                                      .toInstant());
     }
 }

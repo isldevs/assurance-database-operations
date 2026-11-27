@@ -1,15 +1,10 @@
 package com.company.assurance.dbops.project.controller;
 
-import com.company.assurance.dbops.common.api.ApiResponse;
-import com.company.assurance.dbops.common.api.CorrelationIdFilter;
-import com.company.assurance.dbops.project.data.request.ProjectMemberRequest;
-import com.company.assurance.dbops.project.data.request.ProjectMemberRoleRequest;
-import com.company.assurance.dbops.project.data.request.ProjectMemberStatusRequest;
-import com.company.assurance.dbops.project.data.response.ProjectMemberResponse;
-import com.company.assurance.dbops.project.service.ProjectMemberService;
+import java.util.List;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
-import java.util.List;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,6 +14,14 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import com.company.assurance.dbops.common.api.ApiResponse;
+import com.company.assurance.dbops.common.api.CorrelationIdFilter;
+import com.company.assurance.dbops.project.data.request.ProjectMemberRequest;
+import com.company.assurance.dbops.project.data.request.ProjectMemberRoleRequest;
+import com.company.assurance.dbops.project.data.request.ProjectMemberStatusRequest;
+import com.company.assurance.dbops.project.data.response.ProjectMemberResponse;
+import com.company.assurance.dbops.project.service.ProjectMemberService;
 
 @RestController
 @RequestMapping("/api/v1/projects/{projectId}/members")
@@ -31,17 +34,16 @@ public class ProjectMemberController {
     }
 
     @GetMapping
-    public ApiResponse<List<ProjectMemberResponse>> listMembers(
-            @PathVariable String projectId, HttpServletRequest request) {
+    public ApiResponse<List<ProjectMemberResponse>> listMembers(@PathVariable String projectId,
+                                                                HttpServletRequest request) {
 
         return ApiResponse.ok(memberService.listMembers(projectId), correlationId(request));
     }
 
     @PostMapping
-    public ResponseEntity<ApiResponse<ProjectMemberResponse>> addMember(
-            @PathVariable String projectId,
-            @Valid @RequestBody ProjectMemberRequest body,
-            HttpServletRequest request) {
+    public ResponseEntity<ApiResponse<ProjectMemberResponse>> addMember(@PathVariable String projectId,
+                                                                        @Valid @RequestBody ProjectMemberRequest body,
+                                                                        HttpServletRequest request) {
 
         ProjectMemberResponse result = memberService.addMember(projectId, body);
 
@@ -50,30 +52,28 @@ public class ProjectMemberController {
     }
 
     @PatchMapping("/{memberId}/role")
-    public ApiResponse<ProjectMemberResponse> updateRole(
-            @PathVariable String projectId,
-            @PathVariable String memberId,
-            @Valid @RequestBody ProjectMemberRoleRequest body,
-            HttpServletRequest request) {
+    public ApiResponse<ProjectMemberResponse> updateRole(@PathVariable String projectId,
+                                                         @PathVariable String memberId,
+                                                         @Valid @RequestBody ProjectMemberRoleRequest body,
+                                                         HttpServletRequest request) {
 
-        return ApiResponse.ok(
-                memberService.updateRole(projectId, memberId, body), correlationId(request));
+        return ApiResponse.ok(memberService.updateRole(projectId, memberId, body), correlationId(request));
     }
 
     @PatchMapping("/{memberId}/status")
-    public ApiResponse<ProjectMemberResponse> updateStatus(
-            @PathVariable String projectId,
-            @PathVariable String memberId,
-            @Valid @RequestBody ProjectMemberStatusRequest body,
-            HttpServletRequest request) {
+    public ApiResponse<ProjectMemberResponse> updateStatus(@PathVariable String projectId,
+                                                           @PathVariable String memberId,
+                                                           @Valid @RequestBody ProjectMemberStatusRequest body,
+                                                           HttpServletRequest request) {
 
-        return ApiResponse.ok(
-                memberService.updateStatus(projectId, memberId, body), correlationId(request));
+        return ApiResponse.ok(memberService.updateStatus(projectId, memberId, body), correlationId(request));
     }
 
     private static String correlationId(HttpServletRequest request) {
         Object value = request.getAttribute(CorrelationIdFilter.REQUEST_ATTRIBUTE);
 
-        return value == null ? null : value.toString();
+        return value == null
+                ? null
+                : value.toString();
     }
 }

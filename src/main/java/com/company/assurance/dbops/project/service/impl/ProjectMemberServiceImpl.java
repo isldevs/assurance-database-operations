@@ -1,5 +1,12 @@
 package com.company.assurance.dbops.project.service.impl;
 
+import java.time.Clock;
+import java.util.List;
+import java.util.UUID;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
 import com.company.assurance.dbops.project.authorization.ProjectAuthorizationService;
 import com.company.assurance.dbops.project.authorization.ProjectPermission;
 import com.company.assurance.dbops.project.authorization.ProjectRole;
@@ -13,11 +20,6 @@ import com.company.assurance.dbops.project.exception.ProjectMemberAlreadyExistsE
 import com.company.assurance.dbops.project.exception.ProjectMemberNotFoundException;
 import com.company.assurance.dbops.project.repository.ProjectMemberRepository;
 import com.company.assurance.dbops.project.service.ProjectMemberService;
-import java.time.Clock;
-import java.util.List;
-import java.util.UUID;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ProjectMemberServiceImpl implements ProjectMemberService {
@@ -26,10 +28,9 @@ public class ProjectMemberServiceImpl implements ProjectMemberService {
     private final ProjectAuthorizationService authorizationService;
     private final Clock clock;
 
-    public ProjectMemberServiceImpl(
-            ProjectMemberRepository memberRepository,
-            ProjectAuthorizationService authorizationService,
-            Clock clock) {
+    public ProjectMemberServiceImpl(ProjectMemberRepository memberRepository,
+                                    ProjectAuthorizationService authorizationService,
+                                    Clock clock) {
         this.memberRepository = memberRepository;
         this.authorizationService = authorizationService;
         this.clock = clock;
@@ -40,52 +41,52 @@ public class ProjectMemberServiceImpl implements ProjectMemberService {
     public List<ProjectMemberResponse> listMembers(String projectId) {
         authorizationService.requirePermission(projectId, ProjectPermission.MEMBER_MANAGE);
 
-        return memberRepository.findByProjectId(projectId).stream()
+        return memberRepository.findByProjectId(projectId)
+                .stream()
                 .map(ProjectMemberServiceImpl::toResponse)
                 .toList();
     }
 
     @Transactional
     @Override
-    public ProjectMemberResponse addMember(String projectId, ProjectMemberRequest request) {
+    public ProjectMemberResponse addMember(String projectId,
+                                           ProjectMemberRequest request) {
         authorizationService.requirePermission(projectId, ProjectPermission.MEMBER_MANAGE);
 
         String actorId = authorizationService.requireAuthenticatedUserId();
 
         memberRepository.lockProject(projectId);
 
-        String targetUserId = request.userId().strip();
+        String targetUserId = request.userId()
+                .strip();
 
         /*
-         * TODO(IAM-INTEGRATION):
-         * Validate targetUserId against the enterprise SSO/IAM platform.
+         * TODO(IAM-INTEGRATION): Validate targetUserId against the enterprise SSO/IAM
+         * platform.
          *
-         * Requirements:
-         * 1. Verify that the user exists in the authoritative IAM directory.
-         * 2. Verify that the user account is active and eligible for access.
-         * 3. Use an immutable, globally unique IAM user identifier.
-         * 4. Do not rely on display names or email addresses as identifiers.
-         * 5. Reject unknown, disabled, or ineligible users.
-         * 6. Fail closed if IAM validation is unavailable.
-         * 7. Never log IAM credentials, access tokens, or sensitive user data.
+         * Requirements: 1. Verify that the user exists in the authoritative IAM
+         * directory. 2. Verify that the user account is active and eligible for access.
+         * 3. Use an immutable, globally unique IAM user identifier. 4. Do not rely on
+         * display names or email addresses as identifiers. 5. Reject unknown, disabled,
+         * or ineligible users. 6. Fail closed if IAM validation is unavailable. 7.
+         * Never log IAM credentials, access tokens, or sensitive user data.
          *
-         * Current POC behavior:
-         * The userId is accepted without IAM directory validation.
-         * This must be implemented before production deployment.
+         * Current POC behavior: The userId is accepted without IAM directory
+         * validation. This must be implemented before production deployment.
          */
-        if (memberRepository.findByProjectIdAndUserId(projectId, targetUserId).isPresent()) {
+        if (memberRepository.findByProjectIdAndUserId(projectId, targetUserId)
+                .isPresent()) {
             throw new ProjectMemberAlreadyExistsException();
         }
 
-        ProjectMember member =
-                new ProjectMember(
-                        UUID.randomUUID().toString(),
-                        projectId,
-                        targetUserId,
-                        request.role(),
-                        true,
-                        actorId,
-                        clock.instant());
+        ProjectMember member = new ProjectMember(UUID.randomUUID()
+                .toString(),
+                                                 projectId,
+                                                 targetUserId,
+                                                 request.role(),
+                                                 true,
+                                                 actorId,
+                                                 clock.instant());
 
         memberRepository.insert(member);
 
@@ -94,8 +95,9 @@ public class ProjectMemberServiceImpl implements ProjectMemberService {
 
     @Transactional
     @Override
-    public ProjectMemberResponse updateRole(
-            String projectId, String memberId, ProjectMemberRoleRequest request) {
+    public ProjectMemberResponse updateRole(String projectId,
+                                            String memberId,
+                                            ProjectMemberRoleRequest request) {
         authorizationService.requirePermission(projectId, ProjectPermission.MEMBER_MANAGE);
 
         memberRepository.lockProject(projectId);
@@ -116,21 +118,20 @@ public class ProjectMemberServiceImpl implements ProjectMemberService {
 
         memberRepository.updateRole(projectId, member.id(), newRole, clock.instant());
 
-        return toResponse(
-                new ProjectMember(
-                        member.id(),
-                        member.projectId(),
-                        member.userId(),
-                        newRole,
-                        member.enabled(),
-                        member.createdBy(),
-                        member.createdAt()));
+        return toResponse(new ProjectMember(member.id(),
+                                            member.projectId(),
+                                            member.userId(),
+                                            newRole,
+                                            member.enabled(),
+                                            member.createdBy(),
+                                            member.createdAt()));
     }
 
     @Transactional
     @Override
-    public ProjectMemberResponse updateStatus(
-            String projectId, String memberId, ProjectMemberStatusRequest request) {
+    public ProjectMemberResponse updateStatus(String projectId,
+                                              String memberId,
+                                              ProjectMemberStatusRequest request) {
         authorizationService.requirePermission(projectId, ProjectPermission.MEMBER_MANAGE);
 
         memberRepository.lockProject(projectId);
@@ -150,22 +151,21 @@ public class ProjectMemberServiceImpl implements ProjectMemberService {
 
         memberRepository.updateEnabled(projectId, member.id(), enabled);
 
-        return toResponse(
-                new ProjectMember(
-                        member.id(),
-                        member.projectId(),
-                        member.userId(),
-                        member.role(),
-                        enabled,
-                        member.createdBy(),
-                        member.createdAt()));
+        return toResponse(new ProjectMember(member.id(),
+                                            member.projectId(),
+                                            member.userId(),
+                                            member.role(),
+                                            enabled,
+                                            member.createdBy(),
+                                            member.createdAt()));
     }
 
-    private ProjectMember requireMember(String projectId, String memberId) {
+    private ProjectMember requireMember(String projectId,
+                                        String memberId) {
 
-        return memberRepository
-                .findByProjectIdAndMemberId(projectId, memberId)
-                .orElseThrow(() -> new ProjectMemberNotFoundException(projectId, memberId));
+        return memberRepository.findByProjectIdAndMemberId(projectId, memberId)
+                .orElseThrow(() -> new ProjectMemberNotFoundException(projectId,
+                                                                      memberId));
     }
 
     private void requireAnotherActiveAdministrator(String projectId) {
@@ -175,13 +175,12 @@ public class ProjectMemberServiceImpl implements ProjectMemberService {
     }
 
     private static ProjectMemberResponse toResponse(ProjectMember member) {
-        return new ProjectMemberResponse(
-                member.id(),
-                member.projectId(),
-                member.userId(),
-                member.role(),
-                member.enabled(),
-                member.createdBy(),
-                member.createdAt());
+        return new ProjectMemberResponse(member.id(),
+                                         member.projectId(),
+                                         member.userId(),
+                                         member.role(),
+                                         member.enabled(),
+                                         member.createdBy(),
+                                         member.createdAt());
     }
 }

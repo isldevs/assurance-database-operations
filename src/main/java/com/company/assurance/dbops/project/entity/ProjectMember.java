@@ -1,18 +1,18 @@
 package com.company.assurance.dbops.project.entity;
 
-import com.company.assurance.dbops.project.authorization.ProjectPermission;
-import com.company.assurance.dbops.project.authorization.ProjectRole;
 import java.time.Instant;
 import java.util.Objects;
 
-public record ProjectMember(
-        String id,
-        String projectId,
-        String userId,
-        ProjectRole role,
-        boolean enabled,
-        String createdBy,
-        Instant createdAt) {
+import com.company.assurance.dbops.project.authorization.ProjectPermission;
+import com.company.assurance.dbops.project.authorization.ProjectRole;
+
+public record ProjectMember(String id,
+                            String projectId,
+                            String userId,
+                            ProjectRole role,
+                            boolean enabled,
+                            String createdBy,
+                            Instant createdAt) {
 
     public ProjectMember {
         requireText(id, "id", 36);
@@ -28,11 +28,12 @@ public record ProjectMember(
         return enabled && role.hasPermission(permission);
     }
 
-    private static void requireText(String value, String field, int maxLength) {
+    private static void requireText(String value,
+                                    String field,
+                                    int maxLength) {
 
         if (value == null || value.isBlank() || value.length() > maxLength) {
-            throw new IllegalArgumentException(
-                    field + " must be non-blank and at most " + maxLength + " characters");
+            throw new IllegalArgumentException(field + " must be non-blank and at most " + maxLength + " characters");
         }
     }
 }

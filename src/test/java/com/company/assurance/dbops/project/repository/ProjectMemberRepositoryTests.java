@@ -1,19 +1,10 @@
 package com.company.assurance.dbops.project.repository;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
-import com.company.assurance.dbops.project.authorization.ProjectRole;
-import com.company.assurance.dbops.project.entity.ProjectMember;
-import com.company.assurance.dbops.project.exception.ProjectMemberAlreadyExistsException;
-import com.company.assurance.dbops.project.exception.ProjectNotFoundException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.UUID;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,6 +13,17 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.company.assurance.dbops.project.authorization.ProjectRole;
+import com.company.assurance.dbops.project.entity.ProjectMember;
+import com.company.assurance.dbops.project.exception.ProjectMemberAlreadyExistsException;
+import com.company.assurance.dbops.project.exception.ProjectNotFoundException;
+
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 @SpringBootTest
 @ActiveProfiles("test")
 @Transactional
@@ -29,11 +31,14 @@ class ProjectMemberRepositoryTests {
 
     private static final Instant NOW = Instant.parse("2026-01-01T00:00:00Z");
 
-    @Autowired private ProjectMemberRepository repository;
+    @Autowired
+    private ProjectMemberRepository repository;
 
-    @Autowired private JdbcTemplate jdbcTemplate;
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
-    @Autowired private Clock clock;
+    @Autowired
+    private Clock clock;
 
     private String projectId;
     private String otherProjectId;
@@ -52,8 +57,8 @@ class ProjectMemberRepositoryTests {
 
         repository.insert(member);
 
-        ProjectMember actual =
-                repository.findByProjectIdAndUserId(projectId, member.userId()).orElseThrow();
+        ProjectMember actual = repository.findByProjectIdAndUserId(projectId, member.userId())
+                .orElseThrow();
 
         assertEquals(member, actual);
     }
@@ -61,18 +66,19 @@ class ProjectMemberRepositoryTests {
     @Test
     void returnsEmptyForUnknownUser() {
 
-        assertTrue(repository.findByProjectIdAndUserId(projectId, "unknown-user").isEmpty());
+        assertTrue(repository.findByProjectIdAndUserId(projectId, "unknown-user")
+                .isEmpty());
     }
 
     @Test
     void doesNotReturnMembershipFromAnotherProject() {
 
-        ProjectMember member =
-                member(otherProjectId, "developer-01", ProjectRole.PROJECT_ADMIN, true);
+        ProjectMember member = member(otherProjectId, "developer-01", ProjectRole.PROJECT_ADMIN, true);
 
         repository.insert(member);
 
-        assertTrue(repository.findByProjectIdAndUserId(projectId, member.userId()).isEmpty());
+        assertTrue(repository.findByProjectIdAndUserId(projectId, member.userId())
+                .isEmpty());
     }
 
     @Test
@@ -82,7 +88,9 @@ class ProjectMemberRepositoryTests {
 
         repository.insert(member);
 
-        assertEquals(member, repository.findById(projectId, member.id()).orElseThrow());
+        assertEquals(member,
+                     repository.findById(projectId, member.id())
+                             .orElseThrow());
     }
 
     @Test
@@ -92,7 +100,8 @@ class ProjectMemberRepositoryTests {
 
         repository.insert(member);
 
-        assertTrue(repository.findById(projectId, member.id()).isEmpty());
+        assertTrue(repository.findById(projectId, member.id())
+                .isEmpty());
     }
 
     @Test
@@ -102,8 +111,7 @@ class ProjectMemberRepositoryTests {
 
         ProjectMember second = member(projectId, "developer-02", ProjectRole.VIEWER, false);
 
-        ProjectMember unrelated =
-                member(otherProjectId, "developer-03", ProjectRole.PROJECT_ADMIN, true);
+        ProjectMember unrelated = member(otherProjectId, "developer-03", ProjectRole.PROJECT_ADMIN, true);
 
         repository.insert(first);
         repository.insert(second);
@@ -122,19 +130,15 @@ class ProjectMemberRepositoryTests {
         repository.insert(first);
         repository.insert(second);
 
-        assertEquals(
-                ProjectRole.PROJECT_ADMIN,
-                repository
-                        .findByProjectIdAndUserId(projectId, first.userId())
-                        .orElseThrow()
-                        .role());
+        assertEquals(ProjectRole.PROJECT_ADMIN,
+                     repository.findByProjectIdAndUserId(projectId, first.userId())
+                             .orElseThrow()
+                             .role());
 
-        assertEquals(
-                ProjectRole.VIEWER,
-                repository
-                        .findByProjectIdAndUserId(otherProjectId, second.userId())
-                        .orElseThrow()
-                        .role());
+        assertEquals(ProjectRole.VIEWER,
+                     repository.findByProjectIdAndUserId(otherProjectId, second.userId())
+                             .orElseThrow()
+                             .role());
     }
 
     @Test
@@ -156,8 +160,10 @@ class ProjectMemberRepositoryTests {
 
         assertTrue(repository.updateRole(projectId, member.id(), ProjectRole.DBA, clock.instant()));
 
-        assertEquals(
-                ProjectRole.DBA, repository.findById(projectId, member.id()).orElseThrow().role());
+        assertEquals(ProjectRole.DBA,
+                     repository.findById(projectId, member.id())
+                             .orElseThrow()
+                             .role());
     }
 
     @Test
@@ -167,11 +173,11 @@ class ProjectMemberRepositoryTests {
 
         repository.insert(member);
 
-        assertFalse(
-                repository.updateRole(
-                        projectId, member.id(), ProjectRole.PROJECT_ADMIN, clock.instant()));
+        assertFalse(repository.updateRole(projectId, member.id(), ProjectRole.PROJECT_ADMIN, clock.instant()));
 
-        assertEquals(member, repository.findById(otherProjectId, member.id()).orElseThrow());
+        assertEquals(member,
+                     repository.findById(otherProjectId, member.id())
+                             .orElseThrow());
     }
 
     @Test
@@ -183,7 +189,8 @@ class ProjectMemberRepositoryTests {
 
         assertTrue(repository.updateEnabled(projectId, member.id(), false));
 
-        ProjectMember actual = repository.findById(projectId, member.id()).orElseThrow();
+        ProjectMember actual = repository.findById(projectId, member.id())
+                .orElseThrow();
 
         assertFalse(actual.enabled());
         assertEquals(member.role(), actual.role());
@@ -200,7 +207,9 @@ class ProjectMemberRepositoryTests {
 
         assertTrue(repository.updateEnabled(projectId, member.id(), true));
 
-        assertTrue(repository.findById(projectId, member.id()).orElseThrow().enabled());
+        assertTrue(repository.findById(projectId, member.id())
+                .orElseThrow()
+                .enabled());
     }
 
     @Test
@@ -212,7 +221,9 @@ class ProjectMemberRepositoryTests {
 
         assertFalse(repository.updateEnabled(projectId, member.id(), false));
 
-        assertTrue(repository.findById(otherProjectId, member.id()).orElseThrow().enabled());
+        assertTrue(repository.findById(otherProjectId, member.id())
+                .orElseThrow()
+                .enabled());
     }
 
     @Test
@@ -240,7 +251,8 @@ class ProjectMemberRepositoryTests {
 
         repository.insert(member(projectId, "developer-01", ProjectRole.PROJECT_ADMIN, true));
 
-        assertTrue(repository.findByProjectIdAndUserId(projectId, "' OR '1'='1' --").isEmpty());
+        assertTrue(repository.findByProjectIdAndUserId(projectId, "' OR '1'='1' --")
+                .isEmpty());
     }
 
     @Test
@@ -248,9 +260,11 @@ class ProjectMemberRepositoryTests {
 
         repository.insert(member(projectId, "Developer-01", ProjectRole.VIEWER, true));
 
-        assertTrue(repository.findByProjectIdAndUserId(projectId, "Developer-01").isPresent());
+        assertTrue(repository.findByProjectIdAndUserId(projectId, "Developer-01")
+                .isPresent());
 
-        assertTrue(repository.findByProjectIdAndUserId(projectId, "developer-01").isEmpty());
+        assertTrue(repository.findByProjectIdAndUserId(projectId, "developer-01")
+                .isEmpty());
     }
 
     @Test
@@ -262,51 +276,51 @@ class ProjectMemberRepositoryTests {
 
     @Test
     void throwsExceptionWhenProjectDoesNotExist() {
-        String projectId = UUID.randomUUID().toString();
+        String projectId = UUID.randomUUID()
+                .toString();
 
         assertThrows(ProjectNotFoundException.class, () -> repository.lockProject(projectId));
     }
 
     private String createPersistedProject() {
-        String projectId = UUID.randomUUID().toString();
-        String projectCode =
-                "TEST_"
-                        + UUID.randomUUID()
-                                .toString()
-                                .replace("-", "")
-                                .substring(0, 12)
-                                .toUpperCase(Locale.ROOT);
+        String projectId = UUID.randomUUID()
+                .toString();
+        String projectCode = "TEST_" + UUID.randomUUID()
+                .toString()
+                .replace("-", "")
+                .substring(0, 12)
+                .toUpperCase(Locale.ROOT);
 
-        jdbcTemplate.update(
-                """
-                INSERT INTO db_project (
-                    id,
-                    project_code,
-                    project_name,
-                    owner_name,
-                    status,
-                    promotion_mode,
-                    created_by,
-                    created_at,
-                    updated_at
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-                """,
-                projectId,
-                projectCode,
-                "Repository Lock Test",
-                "Test Team",
-                "ACTIVE",
-                "SEQUENTIAL",
-                "test-user");
+        jdbcTemplate.update("""
+                            INSERT INTO db_project (
+                                id,
+                                project_code,
+                                project_name,
+                                owner_name,
+                                status,
+                                promotion_mode,
+                                created_by,
+                                created_at,
+                                updated_at
+                            )
+                            VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                            """, projectId, projectCode, "Repository Lock Test", "Test Team", "ACTIVE", "SEQUENTIAL", "test-user");
 
         return projectId;
     }
 
-    private static ProjectMember member(
-            String projectId, String userId, ProjectRole role, boolean enabled) {
+    private static ProjectMember member(String projectId,
+                                        String userId,
+                                        ProjectRole role,
+                                        boolean enabled) {
 
-        return new ProjectMember(
-                UUID.randomUUID().toString(), projectId, userId, role, enabled, "test-admin", NOW);
+        return new ProjectMember(UUID.randomUUID()
+                .toString(),
+                                 projectId,
+                                 userId,
+                                 role,
+                                 enabled,
+                                 "test-admin",
+                                 NOW);
     }
 }

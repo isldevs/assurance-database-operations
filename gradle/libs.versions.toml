@@ -9,6 +9,7 @@ json = "20260814"
 jacoco = "0.8.14"
 spotless = "7.2.1"
 google-java-format = "1.28.0"
+palantir-java-format = "2.80.0"
 
 [libraries]
 spring-boot-bom = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot" }

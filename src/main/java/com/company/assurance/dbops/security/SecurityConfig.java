@@ -1,7 +1,9 @@
 package com.company.assurance.dbops.security;
 
-import jakarta.servlet.http.HttpServletResponse;
 import java.util.Arrays;
+
+import jakarta.servlet.http.HttpServletResponse;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationRunner;
@@ -28,9 +30,8 @@ public class SecurityConfig {
     private final CustomAccessDeniedHandler accessDeniedHandler;
 
     @Autowired
-    public SecurityConfig(
-            CustomAuthenticationEntryPoint authenticationEntryPoint,
-            CustomAccessDeniedHandler accessDeniedHandler) {
+    public SecurityConfig(CustomAuthenticationEntryPoint authenticationEntryPoint,
+                          CustomAccessDeniedHandler accessDeniedHandler) {
         this.authenticationEntryPoint = authenticationEntryPoint;
         this.accessDeniedHandler = accessDeniedHandler;
     }
@@ -38,14 +39,9 @@ public class SecurityConfig {
     @Bean
     ApplicationRunner securityProfileGuard(Environment environment) {
         return args -> {
-            long activeSecurityProfiles =
-                    Arrays.stream(environment.getActiveProfiles())
-                            .filter(
-                                    profile ->
-                                            profile.equals("local")
-                                                    || profile.equals("test")
-                                                    || profile.equals("oauth2"))
-                            .count();
+            long activeSecurityProfiles = Arrays.stream(environment.getActiveProfiles())
+                    .filter(profile -> profile.equals("local") || profile.equals("test") || profile.equals("oauth2"))
+                    .count();
 
             if (activeSecurityProfiles > 1) {
                 throw new IllegalStateException("Conflicting security profiles");
@@ -57,20 +53,15 @@ public class SecurityConfig {
     @Profile("local & !test & !oauth2")
     SecurityFilterChain localSecurityFilterChain(HttpSecurity http) {
         http.csrf(AbstractHttpConfigurer::disable)
-                .sessionManagement(
-                        session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .exceptionHandling(
-                        ex ->
-                                ex.authenticationEntryPoint(authenticationEntryPoint)
-                                        .accessDeniedHandler(accessDeniedHandler))
-                .authorizeHttpRequests(
-                        auth ->
-                                auth.requestMatchers("/actuator/health", "/actuator/info")
-                                        .permitAll()
-                                        .requestMatchers(HttpMethod.POST, "/api/v1/projects")
-                                        .hasAuthority("PROJECT_CREATE")
-                                        .anyRequest()
-                                        .authenticated())
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .exceptionHandling(ex -> ex.authenticationEntryPoint(authenticationEntryPoint)
+                        .accessDeniedHandler(accessDeniedHandler))
+                .authorizeHttpRequests(auth -> auth.requestMatchers("/actuator/health", "/actuator/info")
+                        .permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/projects")
+                        .hasAuthority("PROJECT_CREATE")
+                        .anyRequest()
+                        .authenticated())
                 .httpBasic(basic -> basic.authenticationEntryPoint(authenticationEntryPoint));
 
         return http.build();
@@ -84,73 +75,60 @@ public class SecurityConfig {
 
     @Bean
     @Profile("local & !test & !oauth2")
-    UserDetailsService localUserDetailsService(
-            @Value("${dbops.security.local.username}") String username,
-            @Value("${dbops.security.local.password}") String password,
-            PasswordEncoder passwordEncoder) {
+    UserDetailsService localUserDetailsService(@Value("${dbops.security.local.username}") String username,
+                                               @Value("${dbops.security.local.password}") String password,
+                                               PasswordEncoder passwordEncoder) {
 
         if (username == null || username.isBlank() || password == null || password.isBlank()) {
             throw new IllegalStateException("Local authentication credentials are required");
         }
 
-        return new InMemoryUserDetailsManager(
-                User.withUsername(username)
-                        .password(passwordEncoder.encode(password))
-                        .authorities("PROJECT_CREATE", "DATASOURCE_CATALOG_MANAGE")
-                        .build());
+        return new InMemoryUserDetailsManager(User.withUsername(username)
+                .password(passwordEncoder.encode(password))
+                .authorities("PROJECT_CREATE", "DATASOURCE_CATALOG_MANAGE")
+                .build());
     }
 
     @Bean
     @Profile("test & !local & !oauth2")
     SecurityFilterChain testSecurityFilterChain(HttpSecurity http) {
         http.csrf(AbstractHttpConfigurer::disable)
-                .sessionManagement(
-                        session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .exceptionHandling(
-                        ex ->
-                                ex.authenticationEntryPoint(
-                                        (request, response, exception) ->
-                                                response.sendError(
-                                                        HttpServletResponse.SC_UNAUTHORIZED)))
-                .authorizeHttpRequests(
-                        auth ->
-                                auth.requestMatchers(HttpMethod.POST, "/api/v1/projects")
-                                        .hasAuthority("PROJECT_CREATE")
-                                        .anyRequest()
-                                        .authenticated());
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .exceptionHandling(ex -> ex.authenticationEntryPoint((request,
+                                                                      response,
+                                                                      exception) -> response.sendError(HttpServletResponse.SC_UNAUTHORIZED)))
+                .authorizeHttpRequests(auth -> auth.requestMatchers(HttpMethod.POST, "/api/v1/projects")
+                        .hasAuthority("PROJECT_CREATE")
+                        .anyRequest()
+                        .authenticated());
 
         return http.build();
     }
 
     /*
-     * TODO:
-     * Validate the target user against the existing service
-     * before creating project membership.
+     * TODO: Validate the target user against the existing service before creating
+     * project membership.
      *
-     * Requirements:
-     * - Resolve an immutable user identifier, scoped by issuer.
-     * - Confirm the account exists, is active, and is eligible for access.
-     * - Reject unknown, disabled, or ineligible identities.
-     * - Fail closed when service validation is required but unavailable.
-     * - Never log credentials, access tokens, or sensitive IAM responses.
+     * Requirements: - Resolve an immutable user identifier, scoped by issuer. -
+     * Confirm the account exists, is active, and is eligible for access. - Reject
+     * unknown, disabled, or ineligible identities. - Fail closed when service
+     * validation is required but unavailable. - Never log credentials, access
+     * tokens, or sensitive IAM responses.
      *
-     * Target user IDs are not currently verified against enterprise IAM.
-     * Production deployment must not permit unverified membership creation.
+     * Target user IDs are not currently verified against enterprise IAM. Production
+     * deployment must not permit unverified membership creation.
      */
     @Bean
     @Profile("oauth2 & !local & !test")
     SecurityFilterChain oauth2SecurityFilterChain(HttpSecurity http) {
         http.csrf(AbstractHttpConfigurer::disable)
-                .sessionManagement(
-                        session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(
-                        auth ->
-                                auth.requestMatchers("/actuator/health", "/actuator/info")
-                                        .permitAll()
-                                        .requestMatchers(HttpMethod.POST, "/api/v1/projects")
-                                        .hasAuthority("PROJECT_CREATE")
-                                        .anyRequest()
-                                        .authenticated())
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(auth -> auth.requestMatchers("/actuator/health", "/actuator/info")
+                        .permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/projects")
+                        .hasAuthority("PROJECT_CREATE")
+                        .anyRequest()
+                        .authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()));
 
         return http.build();
@@ -160,7 +138,8 @@ public class SecurityConfig {
     @Profile("!local & !test & !oauth2")
     SecurityFilterChain denyAllSecurityFilterChain(HttpSecurity http) {
         http.csrf(AbstractHttpConfigurer::disable)
-                .authorizeHttpRequests(auth -> auth.anyRequest().denyAll());
+                .authorizeHttpRequests(auth -> auth.anyRequest()
+                        .denyAll());
 
         return http.build();
     }

@@ -1,17 +1,19 @@
 package com.company.assurance.dbops.project.entity;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
-import com.company.assurance.dbops.project.authorization.ProjectPermission;
-import com.company.assurance.dbops.project.authorization.ProjectRole;
 import java.time.Instant;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+
+import com.company.assurance.dbops.project.authorization.ProjectPermission;
+import com.company.assurance.dbops.project.authorization.ProjectRole;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class ProjectMemberTests {
 
@@ -61,37 +63,38 @@ public class ProjectMemberTests {
     @ValueSource(strings = {" ", "   "})
     void rejectsInvalidUserId(String userId) {
 
-        assertThrows(
-                IllegalArgumentException.class,
-                () ->
-                        new ProjectMember(
-                                "member-1",
-                                "project-1",
-                                userId,
-                                ProjectRole.VIEWER,
-                                true,
-                                "admin-1",
-                                NOW));
+        assertThrows(IllegalArgumentException.class,
+                     () -> new ProjectMember("member-1",
+                                             "project-1",
+                                             userId,
+                                             ProjectRole.VIEWER,
+                                             true,
+                                             "admin-1",
+                                             NOW));
     }
 
     @Test
     void rejectsOversizedUserId() {
 
-        assertThrows(
-                IllegalArgumentException.class,
-                () ->
-                        new ProjectMember(
-                                "member-1",
-                                "project-1",
-                                "a".repeat(129),
-                                ProjectRole.VIEWER,
-                                true,
-                                "admin-1",
-                                NOW));
+        assertThrows(IllegalArgumentException.class,
+                     () -> new ProjectMember("member-1",
+                                             "project-1",
+                                             "a".repeat(129),
+                                             ProjectRole.VIEWER,
+                                             true,
+                                             "admin-1",
+                                             NOW));
     }
 
-    private static ProjectMember member(ProjectRole role, boolean enabled) {
+    private static ProjectMember member(ProjectRole role,
+                                        boolean enabled) {
 
-        return new ProjectMember("member-1", "project-1", "user-1", role, enabled, "admin-1", NOW);
+        return new ProjectMember("member-1",
+                                 "project-1",
+                                 "user-1",
+                                 role,
+                                 enabled,
+                                 "admin-1",
+                                 NOW);
     }
 }

@@ -12,19 +12,17 @@ public class CustomSecurityContextHolder {
     private final AuthenticationTrustResolver trustResolver = new AuthenticationTrustResolverImpl();
 
     /*
-     * TODO:
-     * Ensure the authenticated principal uses the canonical user service identity
-     * rather than a mutable username or email address.
+     * TODO: Ensure the authenticated principal uses the canonical user service
+     * identity rather than a mutable username or email address.
      *
-     * If multiple service issuers are supported, distinguish identities
-     * using the trusted issuer and subject combination.
+     * If multiple service issuers are supported, distinguish identities using the
+     * trusted issuer and subject combination.
      */
     public String currentUser() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        Authentication authentication = SecurityContextHolder.getContext()
+                .getAuthentication();
 
-        if (authentication == null
-                || !authentication.isAuthenticated()
-                || trustResolver.isAnonymous(authentication)) {
+        if (authentication == null || !authentication.isAuthenticated() || trustResolver.isAnonymous(authentication)) {
             throw new IllegalStateException("Authenticated user is required");
         }
 

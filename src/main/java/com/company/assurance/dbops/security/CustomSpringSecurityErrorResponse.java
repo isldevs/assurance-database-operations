@@ -1,16 +1,20 @@
 package com.company.assurance.dbops.security;
 
-import com.company.assurance.dbops.common.api.ApiError;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+
+import com.company.assurance.dbops.common.api.ApiError;
+
 import tools.jackson.databind.ObjectMapper;
 
 @Component
@@ -23,14 +27,12 @@ public class CustomSpringSecurityErrorResponse {
         this.objectMapper = objectMapper;
     }
 
-    public void write(
-            HttpServletRequest request,
-            HttpServletResponse response,
-            int status,
-            String code,
-            String message,
-            String correlationId)
-            throws IOException {
+    public void write(HttpServletRequest request,
+                      HttpServletResponse response,
+                      int status,
+                      String code,
+                      String message,
+                      String correlationId) throws IOException {
 
         response.setStatus(status);
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);

@@ -1,11 +1,13 @@
 package com.company.assurance.dbops.datasource.connection;
 
+import org.springframework.stereotype.Component;
+
 import com.company.assurance.dbops.datasource.config.DataSourceRegistrationProperties;
 import com.company.assurance.dbops.datasource.config.PoolProperties;
 import com.company.assurance.dbops.datasource.validation.TargetApprovalValidator;
 import com.zaxxer.hikari.HikariDataSource;
+
 import io.micrometer.core.instrument.MeterRegistry;
-import org.springframework.stereotype.Component;
 
 @Component
 public final class HikariPoolFactory {
@@ -13,8 +15,8 @@ public final class HikariPoolFactory {
     private final TargetApprovalValidator targetApprovalValidator;
     private final MeterRegistry meterRegistry;
 
-    public HikariPoolFactory(
-            TargetApprovalValidator targetApprovalValidator, MeterRegistry meterRegistry) {
+    public HikariPoolFactory(TargetApprovalValidator targetApprovalValidator,
+                             MeterRegistry meterRegistry) {
         this.targetApprovalValidator = targetApprovalValidator;
         this.meterRegistry = meterRegistry;
     }
@@ -65,8 +67,8 @@ public final class HikariPoolFactory {
         }
     }
 
-    private static void configureDriverTimeouts(
-            HikariDataSource dataSource, DataSourceRegistrationProperties registration) {
+    private static void configureDriverTimeouts(HikariDataSource dataSource,
+                                                DataSourceRegistrationProperties registration) {
         switch (registration.engine()) {
             case ORACLE -> {
                 dataSource.setDriverClassName("oracle.jdbc.OracleDriver");
@@ -87,11 +89,7 @@ public final class HikariPoolFactory {
 
     private static String poolName(DataSourceRegistrationProperties registration) {
         var key = registration.key();
-        return "dbops."
-                + key.projectCode()
-                + "."
-                + key.environment().name()
-                + "."
-                + key.dataSourceCode();
+        return "dbops." + key.projectCode() + "." + key.environment()
+                .name() + "." + key.dataSourceCode();
     }
 }

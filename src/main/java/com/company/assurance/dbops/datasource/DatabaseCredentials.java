@@ -2,7 +2,8 @@ package com.company.assurance.dbops.datasource;
 
 import java.util.Arrays;
 
-public record DatabaseCredentials(String username, char[] password) {
+public record DatabaseCredentials(String username,
+                                  char[] password) {
 
     public DatabaseCredentials {
         if (username == null || username.isBlank()) {

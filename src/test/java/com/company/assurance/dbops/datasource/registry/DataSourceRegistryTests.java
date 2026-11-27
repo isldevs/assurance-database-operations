@@ -1,13 +1,8 @@
 package com.company.assurance.dbops.datasource.registry;
 
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
 
 import com.company.assurance.dbops.datasource.DataSourceKey;
 import com.company.assurance.dbops.datasource.config.DataSourceRegistrationProperties;
@@ -17,8 +12,15 @@ import com.company.assurance.dbops.datasource.connection.HikariPoolFactory;
 import com.company.assurance.dbops.datasource.engine.DatabaseEngine;
 import com.company.assurance.dbops.environment.Environment;
 import com.zaxxer.hikari.HikariDataSource;
-import java.util.List;
-import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 public class DataSourceRegistryTests {
 
@@ -35,14 +37,18 @@ public class DataSourceRegistryTests {
         when(factory.create(uat)).thenReturn(uatPool);
         when(factory.create(stage)).thenReturn(stagePool);
 
-        try (var registry = new DataSourceRegistry(properties(uat, stage), factory)) {
-            assertSame(uatPool, registry.resolve(uat.key()).dataSource());
-            assertSame(stagePool, registry.resolve(stage.key()).dataSource());
-            assertThrows(
-                    UnknownDataSourceException.class,
-                    () ->
-                            registry.resolve(
-                                    new DataSourceKey("DEMO", Environment.STAGE2, "CORE_DB")));
+        try (var registry = new DataSourceRegistry(properties(uat, stage),
+                                                   factory)) {
+            assertSame(uatPool,
+                       registry.resolve(uat.key())
+                               .dataSource());
+            assertSame(stagePool,
+                       registry.resolve(stage.key())
+                               .dataSource());
+            assertThrows(UnknownDataSourceException.class,
+                         () -> registry.resolve(new DataSourceKey("DEMO",
+                                                                  Environment.STAGE2,
+                                                                  "CORE_DB")));
 
             // Resolving repeatedly reuses the same pool.
             registry.resolve(uat.key());
@@ -64,9 +70,9 @@ public class DataSourceRegistryTests {
         when(factory.create(uat)).thenReturn(firstPool);
         when(factory.create(stage)).thenThrow(new IllegalStateException("Test failure"));
 
-        assertThrows(
-                IllegalStateException.class,
-                () -> new DataSourceRegistry(properties(uat, stage), factory));
+        assertThrows(IllegalStateException.class,
+                     () -> new DataSourceRegistry(properties(uat, stage),
+                                                  factory));
 
         verify(firstPool).close();
     }
@@ -74,9 +80,10 @@ public class DataSourceRegistryTests {
     @Test
     void skipsDisabledRegistrations() {
         HikariPoolFactory factory = mock(HikariPoolFactory.class);
-        try (var registry =
-                new DataSourceRegistry(properties(registration(Environment.UAT, false)), factory)) {
-            assertTrue(registry.keys().isEmpty());
+        try (var registry = new DataSourceRegistry(properties(registration(Environment.UAT, false)),
+                                                   factory)) {
+            assertTrue(registry.keys()
+                    .isEmpty());
             verifyNoInteractions(factory);
         }
     }
@@ -89,7 +96,8 @@ public class DataSourceRegistryTests {
 
         when(factory.create(definition)).thenReturn(pool);
 
-        var registry = new DataSourceRegistry(properties(definition), factory);
+        var registry = new DataSourceRegistry(properties(definition),
+                                              factory);
 
         registry.close();
         registry.close();
@@ -99,22 +107,27 @@ public class DataSourceRegistryTests {
         assertThrows(IllegalStateException.class, () -> registry.resolve(definition.key()));
     }
 
-    private static DatabaseOperationsProperties properties(
-            DataSourceRegistrationProperties... registrations) {
-        return new DatabaseOperationsProperties(24, List.of(registrations));
+    private static DatabaseOperationsProperties properties(DataSourceRegistrationProperties... registrations) {
+        return new DatabaseOperationsProperties(24,
+                                                List.of(registrations));
     }
 
-    private static DataSourceRegistrationProperties registration(
-            Environment environment, boolean enabled) {
-        return new DataSourceRegistrationProperties(
-                "DEMO",
-                environment,
-                "CORE_DB",
-                DatabaseEngine.POSTGRESQL,
-                "jdbc:postgresql://127.0.0.1:1/unused",
-                "test",
-                "test-fixture-not-a-real-secret",
-                enabled,
-                new PoolProperties(1, 0, 3000, 1000, 60000, 1800000, 0));
+    private static DataSourceRegistrationProperties registration(Environment environment,
+                                                                 boolean enabled) {
+        return new DataSourceRegistrationProperties("DEMO",
+                                                    environment,
+                                                    "CORE_DB",
+                                                    DatabaseEngine.POSTGRESQL,
+                                                    "jdbc:postgresql://127.0.0.1:1/unused",
+                                                    "test",
+                                                    "test-fixture-not-a-real-secret",
+                                                    enabled,
+                                                    new PoolProperties(1,
+                                                                       0,
+                                                                       3000,
+                                                                       1000,
+                                                                       60000,
+                                                                       1800000,
+                                                                       0));
     }
 }

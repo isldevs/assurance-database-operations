@@ -1,20 +1,9 @@
 package com.company.assurance.dbops.project.authorization;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
-
-import com.company.assurance.dbops.project.entity.ProjectMember;
-import com.company.assurance.dbops.project.exception.ProjectAccessDeniedException;
-import com.company.assurance.dbops.project.repository.ProjectMemberRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,13 +14,27 @@ import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import com.company.assurance.dbops.project.entity.ProjectMember;
+import com.company.assurance.dbops.project.exception.ProjectAccessDeniedException;
+import com.company.assurance.dbops.project.repository.ProjectMemberRepository;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
 @ExtendWith(MockitoExtension.class)
 class ProjectAuthorizationServiceTests {
 
     private static final String PROJECT_ID = "project-001";
     private static final String USER_ID = "developer-01";
 
-    @Mock private ProjectMemberRepository memberRepository;
+    @Mock
+    private ProjectMemberRepository memberRepository;
 
     private ProjectAuthorizationService authorizationService;
 
@@ -56,9 +59,7 @@ class ProjectAuthorizationServiceTests {
     @Test
     void rejectsMissingAuthentication() {
 
-        assertThrows(
-                ProjectAccessDeniedException.class,
-                authorizationService::requireAuthenticatedUserId);
+        assertThrows(ProjectAccessDeniedException.class, authorizationService::requireAuthenticatedUserId);
 
         verifyNoInteractions(memberRepository);
     }
@@ -66,15 +67,14 @@ class ProjectAuthorizationServiceTests {
     @Test
     void rejectsAnonymousAuthentication() {
 
-        var anonymous =
-                new AnonymousAuthenticationToken(
-                        "test-key", "anonymousUser", List.of(() -> "ROLE_ANONYMOUS"));
+        var anonymous = new AnonymousAuthenticationToken("test-key",
+                                                         "anonymousUser",
+                                                         List.of(() -> "ROLE_ANONYMOUS"));
 
-        SecurityContextHolder.getContext().setAuthentication(anonymous);
+        SecurityContextHolder.getContext()
+                .setAuthentication(anonymous);
 
-        assertThrows(
-                ProjectAccessDeniedException.class,
-                authorizationService::requireAuthenticatedUserId);
+        assertThrows(ProjectAccessDeniedException.class, authorizationService::requireAuthenticatedUserId);
 
         verifyNoInteractions(memberRepository);
     }
@@ -84,11 +84,10 @@ class ProjectAuthorizationServiceTests {
 
         var authentication = UsernamePasswordAuthenticationToken.unauthenticated(USER_ID, null);
 
-        SecurityContextHolder.getContext().setAuthentication(authentication);
+        SecurityContextHolder.getContext()
+                .setAuthentication(authentication);
 
-        assertThrows(
-                ProjectAccessDeniedException.class,
-                authorizationService::requireAuthenticatedUserId);
+        assertThrows(ProjectAccessDeniedException.class, authorizationService::requireAuthenticatedUserId);
 
         verifyNoInteractions(memberRepository);
     }
@@ -98,9 +97,7 @@ class ProjectAuthorizationServiceTests {
 
         authenticate(" ");
 
-        assertThrows(
-                ProjectAccessDeniedException.class,
-                authorizationService::requireAuthenticatedUserId);
+        assertThrows(ProjectAccessDeniedException.class, authorizationService::requireAuthenticatedUserId);
 
         verifyNoInteractions(memberRepository);
     }
@@ -110,9 +107,7 @@ class ProjectAuthorizationServiceTests {
 
         authenticate("a".repeat(129));
 
-        assertThrows(
-                ProjectAccessDeniedException.class,
-                authorizationService::requireAuthenticatedUserId);
+        assertThrows(ProjectAccessDeniedException.class, authorizationService::requireAuthenticatedUserId);
 
         verifyNoInteractions(memberRepository);
     }
@@ -122,8 +117,7 @@ class ProjectAuthorizationServiceTests {
 
         authenticate(USER_ID);
 
-        when(memberRepository.findByProjectIdAndUserId(PROJECT_ID, USER_ID))
-                .thenReturn(Optional.of(member(ProjectRole.DBA, true)));
+        when(memberRepository.findByProjectIdAndUserId(PROJECT_ID, USER_ID)).thenReturn(Optional.of(member(ProjectRole.DBA, true)));
 
         authorizationService.requirePermission(PROJECT_ID, ProjectPermission.CONNECTION_TEST);
 
@@ -135,14 +129,9 @@ class ProjectAuthorizationServiceTests {
 
         authenticate(USER_ID);
 
-        when(memberRepository.findByProjectIdAndUserId(PROJECT_ID, USER_ID))
-                .thenReturn(Optional.of(member(ProjectRole.VIEWER, true)));
+        when(memberRepository.findByProjectIdAndUserId(PROJECT_ID, USER_ID)).thenReturn(Optional.of(member(ProjectRole.VIEWER, true)));
 
-        assertThrows(
-                ProjectAccessDeniedException.class,
-                () ->
-                        authorizationService.requirePermission(
-                                PROJECT_ID, ProjectPermission.CONNECTION_TEST));
+        assertThrows(ProjectAccessDeniedException.class, () -> authorizationService.requirePermission(PROJECT_ID, ProjectPermission.CONNECTION_TEST));
     }
 
     @Test
@@ -150,14 +139,9 @@ class ProjectAuthorizationServiceTests {
 
         authenticate(USER_ID);
 
-        when(memberRepository.findByProjectIdAndUserId(PROJECT_ID, USER_ID))
-                .thenReturn(Optional.of(member(ProjectRole.PROJECT_ADMIN, false)));
+        when(memberRepository.findByProjectIdAndUserId(PROJECT_ID, USER_ID)).thenReturn(Optional.of(member(ProjectRole.PROJECT_ADMIN, false)));
 
-        assertThrows(
-                ProjectAccessDeniedException.class,
-                () ->
-                        authorizationService.requirePermission(
-                                PROJECT_ID, ProjectPermission.PROJECT_READ));
+        assertThrows(ProjectAccessDeniedException.class, () -> authorizationService.requirePermission(PROJECT_ID, ProjectPermission.PROJECT_READ));
     }
 
     @Test
@@ -165,12 +149,9 @@ class ProjectAuthorizationServiceTests {
 
         authenticate(USER_ID);
 
-        when(memberRepository.findByProjectIdAndUserId(PROJECT_ID, USER_ID))
-                .thenReturn(Optional.empty());
+        when(memberRepository.findByProjectIdAndUserId(PROJECT_ID, USER_ID)).thenReturn(Optional.empty());
 
-        assertThrows(
-                ProjectAccessDeniedException.class,
-                () -> authorizationService.requireMembership(PROJECT_ID));
+        assertThrows(ProjectAccessDeniedException.class, () -> authorizationService.requireMembership(PROJECT_ID));
     }
 
     @Test
@@ -178,9 +159,7 @@ class ProjectAuthorizationServiceTests {
 
         authenticate(USER_ID);
 
-        assertThrows(
-                ProjectAccessDeniedException.class,
-                () -> authorizationService.requirePermission(" ", ProjectPermission.PROJECT_READ));
+        assertThrows(ProjectAccessDeniedException.class, () -> authorizationService.requirePermission(" ", ProjectPermission.PROJECT_READ));
 
         verifyNoInteractions(memberRepository);
     }
@@ -200,11 +179,9 @@ class ProjectAuthorizationServiceTests {
 
         authenticate(USER_ID);
 
-        when(memberRepository.findByProjectIdAndUserId(PROJECT_ID, USER_ID))
-                .thenReturn(Optional.of(member(ProjectRole.VIEWER, true)));
+        when(memberRepository.findByProjectIdAndUserId(PROJECT_ID, USER_ID)).thenReturn(Optional.of(member(ProjectRole.VIEWER, true)));
 
-        assertFalse(
-                authorizationService.hasPermission(PROJECT_ID, ProjectPermission.MEMBER_MANAGE));
+        assertFalse(authorizationService.hasPermission(PROJECT_ID, ProjectPermission.MEMBER_MANAGE));
     }
 
     @Test
@@ -212,8 +189,7 @@ class ProjectAuthorizationServiceTests {
 
         authenticate(USER_ID);
 
-        when(memberRepository.findByProjectIdAndUserId(PROJECT_ID, USER_ID))
-                .thenReturn(Optional.of(member(ProjectRole.PROJECT_ADMIN, true)));
+        when(memberRepository.findByProjectIdAndUserId(PROJECT_ID, USER_ID)).thenReturn(Optional.of(member(ProjectRole.PROJECT_ADMIN, true)));
 
         assertTrue(authorizationService.hasPermission(PROJECT_ID, ProjectPermission.MEMBER_MANAGE));
     }
@@ -221,33 +197,28 @@ class ProjectAuthorizationServiceTests {
     @Test
     void rejectsPermissionCheckWithoutAuthentication() {
 
-        assertThrows(
-                ProjectAccessDeniedException.class,
-                () ->
-                        authorizationService.requirePermission(
-                                PROJECT_ID, ProjectPermission.PROJECT_READ));
+        assertThrows(ProjectAccessDeniedException.class, () -> authorizationService.requirePermission(PROJECT_ID, ProjectPermission.PROJECT_READ));
 
         verify(memberRepository, never()).findByProjectIdAndUserId(PROJECT_ID, USER_ID);
     }
 
     private static void authenticate(String userId) {
 
-        var authentication =
-                UsernamePasswordAuthenticationToken.authenticated(
-                        userId, null, List.of(() -> "ROLE_USER"));
+        var authentication = UsernamePasswordAuthenticationToken.authenticated(userId, null, List.of(() -> "ROLE_USER"));
 
-        SecurityContextHolder.getContext().setAuthentication(authentication);
+        SecurityContextHolder.getContext()
+                .setAuthentication(authentication);
     }
 
-    private static ProjectMember member(ProjectRole role, boolean enabled) {
+    private static ProjectMember member(ProjectRole role,
+                                        boolean enabled) {
 
-        return new ProjectMember(
-                "member-001",
-                PROJECT_ID,
-                USER_ID,
-                role,
-                enabled,
-                "security-admin",
-                Instant.parse("2026-01-01T00:00:00Z"));
+        return new ProjectMember("member-001",
+                                 PROJECT_ID,
+                                 USER_ID,
+                                 role,
+                                 enabled,
+                                 "security-admin",
+                                 Instant.parse("2026-01-01T00:00:00Z"));
     }
 }

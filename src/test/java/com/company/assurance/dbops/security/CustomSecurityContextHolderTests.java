@@ -1,19 +1,19 @@
 package com.company.assurance.dbops.security;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-
 import java.util.List;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
 class CustomSecurityContextHolderTests {
 
-    private final CustomSecurityContextHolder securityContextHolder =
-            new CustomSecurityContextHolder();
+    private final CustomSecurityContextHolder securityContextHolder = new CustomSecurityContextHolder();
 
     @AfterEach
     void clearSecurityContext() {
@@ -34,21 +34,22 @@ class CustomSecurityContextHolderTests {
 
     @Test
     void rejectsAnonymousAuthentication() {
-        var authentication =
-                new AnonymousAuthenticationToken(
-                        "test-key", "anonymousUser", List.of(() -> "ROLE_ANONYMOUS"));
+        var authentication = new AnonymousAuthenticationToken("test-key",
+                                                              "anonymousUser",
+                                                              List.of(() -> "ROLE_ANONYMOUS"));
 
-        SecurityContextHolder.getContext().setAuthentication(authentication);
+        SecurityContextHolder.getContext()
+                .setAuthentication(authentication);
 
         assertThrows(IllegalStateException.class, securityContextHolder::currentUser);
     }
 
     @Test
     void rejectsUnauthenticatedPrincipal() {
-        var authentication =
-                UsernamePasswordAuthenticationToken.unauthenticated("developer-01", null);
+        var authentication = UsernamePasswordAuthenticationToken.unauthenticated("developer-01", null);
 
-        SecurityContextHolder.getContext().setAuthentication(authentication);
+        SecurityContextHolder.getContext()
+                .setAuthentication(authentication);
 
         assertThrows(IllegalStateException.class, securityContextHolder::currentUser);
     }
@@ -75,10 +76,9 @@ class CustomSecurityContextHolderTests {
     }
 
     private static void authenticate(String userId) {
-        var authentication =
-                UsernamePasswordAuthenticationToken.authenticated(
-                        userId, null, List.of(() -> "ROLE_USER"));
+        var authentication = UsernamePasswordAuthenticationToken.authenticated(userId, null, List.of(() -> "ROLE_USER"));
 
-        SecurityContextHolder.getContext().setAuthentication(authentication);
+        SecurityContextHolder.getContext()
+                .setAuthentication(authentication);
     }
 }

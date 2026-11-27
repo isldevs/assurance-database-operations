@@ -183,8 +183,27 @@ tasks.named('processResources') {
 
 spotless {
     java {
-        target 'src/**/*.java'
-        googleJavaFormat(libs.versions.google.java.format.get()).aosp()
+        googleJavaFormat(libs.versions.google.java.format.get())
+                .aosp()
+                .reorderImports(false)
+                .formatJavadoc(true)
+                .reflowLongStrings(false)
+        target("src/**/*.java")
+        targetExclude(
+                "**/generated/**",
+                "**/build/**"
+        )
+        importOrder("java", "javax", "jakarta", "org", "com", "", "\\#")
+                .wildcardsLast()
+                .semanticSort()
+//        palantirJavaFormat(libs.versions.palantir.java.format.get())
+//                .formatJavadoc(true)
+        eclipse()
+                .configFile("src/main/resources/java-code-formatter.xml")
+                .sortMembersEnabled(false)
+        formatAnnotations()
+                .addTypeAnnotation("Nullable")
+                .addTypeAnnotation("NonNull")
         removeUnusedImports()
         trimTrailingWhitespace()
         endWithNewline()

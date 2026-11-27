@@ -1,17 +1,19 @@
 package com.company.assurance.dbops.project.service.impl;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
 
 import com.company.assurance.dbops.project.authorization.ProjectAuthorizationService;
 import com.company.assurance.dbops.project.authorization.ProjectPermission;
@@ -25,19 +27,19 @@ import com.company.assurance.dbops.project.exception.ProjectMemberAlreadyExistsE
 import com.company.assurance.dbops.project.exception.ProjectMemberNotFoundException;
 import com.company.assurance.dbops.project.repository.ProjectMemberRepository;
 import com.company.assurance.dbops.project.service.ProjectMemberService;
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneOffset;
-import java.util.List;
-import java.util.Optional;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.InOrder;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.security.access.AccessDeniedException;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 public class ProjectMemberServiceImplTests {
@@ -47,19 +49,22 @@ public class ProjectMemberServiceImplTests {
     private static final String TARGET_ID = "target-user";
     private static final Instant NOW = Instant.parse("2026-11-26T02:00:00Z");
 
-    @Mock private ProjectMemberRepository memberRepository;
+    @Mock
+    private ProjectMemberRepository memberRepository;
 
-    @Mock private ProjectAuthorizationService authorizationService;
+    @Mock
+    private ProjectAuthorizationService authorizationService;
 
-    @Mock private Clock clock;
+    @Mock
+    private Clock clock;
 
     private ProjectMemberService service;
 
     @BeforeEach
     void setUp() {
-        service =
-                new ProjectMemberServiceImpl(
-                        memberRepository, authorizationService, Clock.fixed(NOW, ZoneOffset.UTC));
+        service = new ProjectMemberServiceImpl(memberRepository,
+                                               authorizationService,
+                                               Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test
@@ -71,8 +76,12 @@ public class ProjectMemberServiceImplTests {
         var result = service.listMembers(PROJECT_ID);
 
         assertEquals(1, result.size());
-        assertEquals(TARGET_ID, result.getFirst().userId());
-        assertEquals(ProjectRole.VIEWER, result.getFirst().role());
+        assertEquals(TARGET_ID,
+                     result.getFirst()
+                             .userId());
+        assertEquals(ProjectRole.VIEWER,
+                     result.getFirst()
+                             .role());
 
         verify(authorizationService).requirePermission(PROJECT_ID, ProjectPermission.MEMBER_MANAGE);
     }
@@ -81,11 +90,11 @@ public class ProjectMemberServiceImplTests {
     void addMemberCreatesEnabledMembership() {
         when(authorizationService.requireAuthenticatedUserId()).thenReturn(ADMIN_ID);
 
-        when(memberRepository.findByProjectIdAndUserId(PROJECT_ID, TARGET_ID))
-                .thenReturn(Optional.empty());
+        when(memberRepository.findByProjectIdAndUserId(PROJECT_ID, TARGET_ID)).thenReturn(Optional.empty());
 
-        var result =
-                service.addMember(PROJECT_ID, new ProjectMemberRequest(TARGET_ID, ProjectRole.DBA));
+        var result = service.addMember(PROJECT_ID,
+                                       new ProjectMemberRequest(TARGET_ID,
+                                                                ProjectRole.DBA));
 
         ArgumentCaptor<ProjectMember> captor = ArgumentCaptor.forClass(ProjectMember.class);
 
@@ -108,14 +117,12 @@ public class ProjectMemberServiceImplTests {
     void addMemberRejectsDuplicateMembership() {
         when(authorizationService.requireAuthenticatedUserId()).thenReturn(ADMIN_ID);
 
-        when(memberRepository.findByProjectIdAndUserId(PROJECT_ID, TARGET_ID))
-                .thenReturn(Optional.of(member(MEMBER_ID, TARGET_ID, ProjectRole.VIEWER, true)));
+        when(memberRepository.findByProjectIdAndUserId(PROJECT_ID, TARGET_ID)).thenReturn(Optional.of(member(MEMBER_ID, TARGET_ID, ProjectRole.VIEWER, true)));
 
-        assertThrows(
-                ProjectMemberAlreadyExistsException.class,
-                () ->
-                        service.addMember(
-                                PROJECT_ID, new ProjectMemberRequest(TARGET_ID, ProjectRole.DBA)));
+        assertThrows(ProjectMemberAlreadyExistsException.class,
+                     () -> service.addMember(PROJECT_ID,
+                                             new ProjectMemberRequest(TARGET_ID,
+                                                                      ProjectRole.DBA)));
 
         verify(memberRepository, never()).insert(any(ProjectMember.class));
     }
@@ -124,15 +131,11 @@ public class ProjectMemberServiceImplTests {
     void updateRoleChangesDbaToOperator() {
         ProjectMember member = member(MEMBER_ID, TARGET_ID, ProjectRole.DBA, true);
 
-        when(memberRepository.findByProjectIdAndMemberId(PROJECT_ID, MEMBER_ID))
-                .thenReturn(Optional.of(member));
+        when(memberRepository.findByProjectIdAndMemberId(PROJECT_ID, MEMBER_ID)).thenReturn(Optional.of(member));
 
-        var result =
-                service.updateRole(
-                        PROJECT_ID, MEMBER_ID, new ProjectMemberRoleRequest(ProjectRole.OPERATOR));
+        var result = service.updateRole(PROJECT_ID, MEMBER_ID, new ProjectMemberRoleRequest(ProjectRole.OPERATOR));
 
-        verify(memberRepository)
-                .updateRole(PROJECT_ID, MEMBER_ID, ProjectRole.OPERATOR, clock.instant());
+        verify(memberRepository).updateRole(PROJECT_ID, MEMBER_ID, ProjectRole.OPERATOR, clock.instant());
 
         assertEquals(ProjectRole.OPERATOR, result.role());
         assertTrue(result.enabled());
@@ -142,18 +145,12 @@ public class ProjectMemberServiceImplTests {
     void updateRoleRejectsDemotingLastAdministrator() {
         ProjectMember admin = member(MEMBER_ID, ADMIN_ID, ProjectRole.PROJECT_ADMIN, true);
 
-        when(memberRepository.findByProjectIdAndMemberId(PROJECT_ID, MEMBER_ID))
-                .thenReturn(Optional.of(admin));
+        when(memberRepository.findByProjectIdAndMemberId(PROJECT_ID, MEMBER_ID)).thenReturn(Optional.of(admin));
 
         when(memberRepository.countActiveAdministrators(PROJECT_ID)).thenReturn(1L);
 
-        assertThrows(
-                LastProjectAdministratorException.class,
-                () ->
-                        service.updateRole(
-                                PROJECT_ID,
-                                MEMBER_ID,
-                                new ProjectMemberRoleRequest(ProjectRole.VIEWER)));
+        assertThrows(LastProjectAdministratorException.class,
+                     () -> service.updateRole(PROJECT_ID, MEMBER_ID, new ProjectMemberRoleRequest(ProjectRole.VIEWER)));
 
         verify(memberRepository, never()).updateRole(any(), any(), any(), clock.instant());
     }
@@ -162,30 +159,24 @@ public class ProjectMemberServiceImplTests {
     void updateRoleAllowsDemotionWithAnotherAdministrator() {
         ProjectMember admin = member(MEMBER_ID, ADMIN_ID, ProjectRole.PROJECT_ADMIN, true);
 
-        when(memberRepository.findByProjectIdAndMemberId(PROJECT_ID, MEMBER_ID))
-                .thenReturn(Optional.of(admin));
+        when(memberRepository.findByProjectIdAndMemberId(PROJECT_ID, MEMBER_ID)).thenReturn(Optional.of(admin));
 
         when(memberRepository.countActiveAdministrators(PROJECT_ID)).thenReturn(2L);
 
-        var result =
-                service.updateRole(
-                        PROJECT_ID, MEMBER_ID, new ProjectMemberRoleRequest(ProjectRole.VIEWER));
+        var result = service.updateRole(PROJECT_ID, MEMBER_ID, new ProjectMemberRoleRequest(ProjectRole.VIEWER));
 
         assertEquals(ProjectRole.VIEWER, result.role());
 
-        verify(memberRepository)
-                .updateRole(PROJECT_ID, MEMBER_ID, ProjectRole.VIEWER, clock.instant());
+        verify(memberRepository).updateRole(PROJECT_ID, MEMBER_ID, ProjectRole.VIEWER, clock.instant());
     }
 
     @Test
     void updateStatusDisablesViewer() {
         ProjectMember viewer = member(MEMBER_ID, TARGET_ID, ProjectRole.VIEWER, true);
 
-        when(memberRepository.findByProjectIdAndMemberId(PROJECT_ID, MEMBER_ID))
-                .thenReturn(Optional.of(viewer));
+        when(memberRepository.findByProjectIdAndMemberId(PROJECT_ID, MEMBER_ID)).thenReturn(Optional.of(viewer));
 
-        var result =
-                service.updateStatus(PROJECT_ID, MEMBER_ID, new ProjectMemberStatusRequest(false));
+        var result = service.updateStatus(PROJECT_ID, MEMBER_ID, new ProjectMemberStatusRequest(false));
 
         assertFalse(result.enabled());
 
@@ -196,11 +187,9 @@ public class ProjectMemberServiceImplTests {
     void updateStatusReenablesDisabledMember() {
         ProjectMember disabled = member(MEMBER_ID, TARGET_ID, ProjectRole.VIEWER, false);
 
-        when(memberRepository.findByProjectIdAndMemberId(PROJECT_ID, MEMBER_ID))
-                .thenReturn(Optional.of(disabled));
+        when(memberRepository.findByProjectIdAndMemberId(PROJECT_ID, MEMBER_ID)).thenReturn(Optional.of(disabled));
 
-        var result =
-                service.updateStatus(PROJECT_ID, MEMBER_ID, new ProjectMemberStatusRequest(true));
+        var result = service.updateStatus(PROJECT_ID, MEMBER_ID, new ProjectMemberStatusRequest(true));
 
         assertTrue(result.enabled());
 
@@ -211,40 +200,27 @@ public class ProjectMemberServiceImplTests {
     void updateStatusRejectsDisablingLastAdministrator() {
         ProjectMember admin = member(MEMBER_ID, ADMIN_ID, ProjectRole.PROJECT_ADMIN, true);
 
-        when(memberRepository.findByProjectIdAndMemberId(PROJECT_ID, MEMBER_ID))
-                .thenReturn(Optional.of(admin));
+        when(memberRepository.findByProjectIdAndMemberId(PROJECT_ID, MEMBER_ID)).thenReturn(Optional.of(admin));
 
         when(memberRepository.countActiveAdministrators(PROJECT_ID)).thenReturn(1L);
 
-        assertThrows(
-                LastProjectAdministratorException.class,
-                () ->
-                        service.updateStatus(
-                                PROJECT_ID, MEMBER_ID, new ProjectMemberStatusRequest(false)));
+        assertThrows(LastProjectAdministratorException.class, () -> service.updateStatus(PROJECT_ID, MEMBER_ID, new ProjectMemberStatusRequest(false)));
 
         verify(memberRepository, never()).updateEnabled(any(), any(), anyBoolean());
     }
 
     @Test
     void updateRoleRejectsMemberFromAnotherProject() {
-        when(memberRepository.findByProjectIdAndMemberId(PROJECT_ID, MEMBER_ID))
-                .thenReturn(Optional.empty());
+        when(memberRepository.findByProjectIdAndMemberId(PROJECT_ID, MEMBER_ID)).thenReturn(Optional.empty());
 
-        assertThrows(
-                ProjectMemberNotFoundException.class,
-                () ->
-                        service.updateRole(
-                                PROJECT_ID,
-                                MEMBER_ID,
-                                new ProjectMemberRoleRequest(ProjectRole.DBA)));
+        assertThrows(ProjectMemberNotFoundException.class, () -> service.updateRole(PROJECT_ID, MEMBER_ID, new ProjectMemberRoleRequest(ProjectRole.DBA)));
 
         verify(memberRepository, never()).updateRole(any(), any(), any(), clock.instant());
     }
 
     @Test
     void unauthorizedUserCannotListMembers() {
-        doThrow(new AccessDeniedException("Access denied"))
-                .when(authorizationService)
+        doThrow(new AccessDeniedException("Access denied")).when(authorizationService)
                 .requirePermission(PROJECT_ID, ProjectPermission.MEMBER_MANAGE);
 
         assertThrows(AccessDeniedException.class, () -> service.listMembers(PROJECT_ID));
@@ -254,15 +230,13 @@ public class ProjectMemberServiceImplTests {
 
     @Test
     void unauthorizedUserCannotAddMember() {
-        doThrow(new AccessDeniedException("Access denied"))
-                .when(authorizationService)
+        doThrow(new AccessDeniedException("Access denied")).when(authorizationService)
                 .requirePermission(PROJECT_ID, ProjectPermission.MEMBER_MANAGE);
 
-        assertThrows(
-                AccessDeniedException.class,
-                () ->
-                        service.addMember(
-                                PROJECT_ID, new ProjectMemberRequest(TARGET_ID, ProjectRole.DBA)));
+        assertThrows(AccessDeniedException.class,
+                     () -> service.addMember(PROJECT_ID,
+                                             new ProjectMemberRequest(TARGET_ID,
+                                                                      ProjectRole.DBA)));
 
         verifyNoInteractions(memberRepository);
     }
@@ -271,21 +245,31 @@ public class ProjectMemberServiceImplTests {
     void updateStatusAcquiresLockBeforeReadingMember() {
         ProjectMember viewer = member(MEMBER_ID, TARGET_ID, ProjectRole.VIEWER, true);
 
-        when(memberRepository.findByProjectIdAndMemberId(PROJECT_ID, MEMBER_ID))
-                .thenReturn(Optional.of(viewer));
+        when(memberRepository.findByProjectIdAndMemberId(PROJECT_ID, MEMBER_ID)).thenReturn(Optional.of(viewer));
 
         service.updateStatus(PROJECT_ID, MEMBER_ID, new ProjectMemberStatusRequest(false));
 
         InOrder ordered = inOrder(memberRepository);
 
-        ordered.verify(memberRepository).lockProject(PROJECT_ID);
-        ordered.verify(memberRepository).findByProjectIdAndMemberId(PROJECT_ID, MEMBER_ID);
-        ordered.verify(memberRepository).updateEnabled(PROJECT_ID, MEMBER_ID, false);
+        ordered.verify(memberRepository)
+                .lockProject(PROJECT_ID);
+        ordered.verify(memberRepository)
+                .findByProjectIdAndMemberId(PROJECT_ID, MEMBER_ID);
+        ordered.verify(memberRepository)
+                .updateEnabled(PROJECT_ID, MEMBER_ID, false);
     }
 
-    private static ProjectMember member(
-            String memberId, String userId, ProjectRole role, boolean enabled) {
+    private static ProjectMember member(String memberId,
+                                        String userId,
+                                        ProjectRole role,
+                                        boolean enabled) {
 
-        return new ProjectMember(memberId, PROJECT_ID, userId, role, enabled, ADMIN_ID, NOW);
+        return new ProjectMember(memberId,
+                                 PROJECT_ID,
+                                 userId,
+                                 role,
+                                 enabled,
+                                 ADMIN_ID,
+                                 NOW);
     }
 }

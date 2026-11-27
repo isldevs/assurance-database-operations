@@ -12,13 +12,13 @@ import java.time.Instant;
  * @param createdAt
  * @param updatedAt
  */
-public record Project(
-        String id,
-        String projectCode,
-        String projectName,
-        String ownerName,
-        ProjectStatus status,
-        PromotionMode promotionMode,
-        String createdBy,
-        Instant createdAt,
-        Instant updatedAt) {}
+public record Project(String id,
+                      String projectCode,
+                      String projectName,
+                      String ownerName,
+                      ProjectStatus status,
+                      PromotionMode promotionMode,
+                      String createdBy,
+                      Instant createdAt,
+                      Instant updatedAt) {
+}

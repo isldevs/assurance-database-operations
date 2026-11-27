@@ -6,7 +6,8 @@ public class BadRequestException extends RuntimeException {
 
     private final String code;
 
-    public BadRequestException(String code, String message) {
+    public BadRequestException(String code,
+                               String message) {
         super(message);
         this.code = Objects.requireNonNull(code);
     }

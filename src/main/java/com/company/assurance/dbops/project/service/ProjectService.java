@@ -1,5 +1,21 @@
 package com.company.assurance.dbops.project.service;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+
+import org.springframework.dao.DataAccessException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
 import com.company.assurance.dbops.common.exception.BadRequestException;
 import com.company.assurance.dbops.datasource.DataSourceKey;
 import com.company.assurance.dbops.datasource.DataSourceSecretResolver;
@@ -34,20 +50,6 @@ import com.company.assurance.dbops.project.exception.ProjectNotFoundException;
 import com.company.assurance.dbops.project.repository.ProjectMemberRepository;
 import com.company.assurance.dbops.project.repository.ProjectRepository;
 import com.company.assurance.dbops.security.CustomSecurityContextHolder;
-import java.time.Clock;
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.UUID;
-import org.springframework.dao.DataAccessException;
-import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ProjectService {
@@ -63,17 +65,16 @@ public class ProjectService {
     private final ProjectAuthorizationService authorizationService;
     private final ProjectMemberRepository projectMemberRepository;
 
-    public ProjectService(
-            ProjectRepository projectRepository,
-            DataSourceRepository dataSourceRepository,
-            DataSourceSecretResolver secretResolver,
-            ProjectDataSourceSecretRefFactory secretRefFactory,
-            DataSourceConnectionTester connectionTester,
-            TargetApprovalValidator targetApprovalValidator,
-            CustomSecurityContextHolder securityContextHolder,
-            Clock clock,
-            ProjectAuthorizationService authorizationService,
-            ProjectMemberRepository projectMemberRepository) {
+    public ProjectService(ProjectRepository projectRepository,
+                          DataSourceRepository dataSourceRepository,
+                          DataSourceSecretResolver secretResolver,
+                          ProjectDataSourceSecretRefFactory secretRefFactory,
+                          DataSourceConnectionTester connectionTester,
+                          TargetApprovalValidator targetApprovalValidator,
+                          CustomSecurityContextHolder securityContextHolder,
+                          Clock clock,
+                          ProjectAuthorizationService authorizationService,
+                          ProjectMemberRepository projectMemberRepository) {
 
         this.projectRepository = projectRepository;
         this.dataSourceRepository = dataSourceRepository;
@@ -91,44 +92,44 @@ public class ProjectService {
     public ProjectSummaryResponse createProject(CreateProjectRequest request) {
         String userId = authorizationService.requireAuthenticatedUserId();
 
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        Authentication authentication = SecurityContextHolder.getContext()
+                .getAuthentication();
 
-        if (authentication == null
-                || authentication.getAuthorities().stream()
-                        .noneMatch(
-                                authority -> "PROJECT_CREATE".equals(authority.getAuthority()))) {
+        if (authentication == null || authentication.getAuthorities()
+                .stream()
+                .noneMatch(authority -> "PROJECT_CREATE".equals(authority.getAuthority()))) {
             throw new AccessDeniedException("Project creation denied");
         }
 
         String projectCode = normalizeCode(request.projectCode(), "projectCode");
         Instant now = clock.instant();
-        String projectId = UUID.randomUUID().toString();
+        String projectId = UUID.randomUUID()
+                .toString();
 
-        Project project =
-                new Project(
-                        projectId,
-                        projectCode,
-                        request.projectName().strip(),
-                        request.ownerName().strip(),
-                        ProjectStatus.ACTIVE,
-                        request.promotionMode() == null
-                                ? PromotionMode.SEQUENTIAL
-                                : request.promotionMode(),
-                        userId,
-                        now,
-                        now);
+        Project project = new Project(projectId,
+                                      projectCode,
+                                      request.projectName()
+                                              .strip(),
+                                      request.ownerName()
+                                              .strip(),
+                                      ProjectStatus.ACTIVE,
+                                      request.promotionMode() == null
+                                              ? PromotionMode.SEQUENTIAL
+                                              : request.promotionMode(),
+                                      userId,
+                                      now,
+                                      now);
 
         projectRepository.insert(project);
 
-        ProjectMember creatorMembership =
-                new ProjectMember(
-                        UUID.randomUUID().toString(),
-                        projectId,
-                        userId,
-                        ProjectRole.PROJECT_ADMIN,
-                        true,
-                        userId,
-                        now);
+        ProjectMember creatorMembership = new ProjectMember(UUID.randomUUID()
+                .toString(),
+                                                            projectId,
+                                                            userId,
+                                                            ProjectRole.PROJECT_ADMIN,
+                                                            true,
+                                                            userId,
+                                                            now);
         projectMemberRepository.insert(creatorMembership);
 
         return toSummary(project);
@@ -138,7 +139,8 @@ public class ProjectService {
     public List<ProjectSummaryResponse> listProjects() {
         String userId = authorizationService.requireAuthenticatedUserId();
 
-        return projectRepository.findAccessibleByUserId(userId).stream()
+        return projectRepository.findAccessibleByUserId(userId)
+                .stream()
                 .map(ProjectService::toSummary)
                 .toList();
     }
@@ -153,18 +155,16 @@ public class ProjectService {
 
         Project project = requireProject(projectId);
 
-        List<ProjectEnvironmentMapping> environments =
-                projectRepository.findEnvironments(project.id());
+        List<ProjectEnvironmentMapping> environments = projectRepository.findEnvironments(project.id());
 
-        List<ProjectDataSourceMapping> dataSources =
-                projectRepository.findDataSources(project.id());
+        List<ProjectDataSourceMapping> dataSources = projectRepository.findDataSources(project.id());
 
         return toDetail(project, environments, dataSources);
     }
 
     @Transactional
-    public ProjectEnvironmentResponse mapEnvironment(
-            String projectId, MapEnvironmentRequest request) {
+    public ProjectEnvironmentResponse mapEnvironment(String projectId,
+                                                     MapEnvironmentRequest request) {
 
         // 1. Authorization must be the first operation.
         authorizationService.requirePermission(projectId, ProjectPermission.ENVIRONMENT_MANAGE);
@@ -176,23 +176,25 @@ public class ProjectService {
         Environment environment = request.environment();
 
         // 4. Create environment mapping.
-        ProjectEnvironmentMapping mapping =
-                new ProjectEnvironmentMapping(
-                        UUID.randomUUID().toString(),
-                        project.id(),
-                        environment,
-                        request.enabledOrDefault(),
-                        clock.instant());
+        ProjectEnvironmentMapping mapping = new ProjectEnvironmentMapping(UUID.randomUUID()
+                .toString(),
+                                                                          project.id(),
+                                                                          environment,
+                                                                          request.enabledOrDefault(),
+                                                                          clock.instant());
         // 5. Persist mapping.
         projectRepository.insertEnvironment(mapping);
         // 6. Update project timestamp.
         projectRepository.touchProject(project.id(), clock.instant());
 
-        return new ProjectEnvironmentResponse(mapping.environment(), mapping.enabled(), List.of());
+        return new ProjectEnvironmentResponse(mapping.environment(),
+                                              mapping.enabled(),
+                                              List.of());
     }
 
     @Transactional
-    public ProjectDataSourceResponse mapDataSource(String projectId, MapDataSourceRequest request) {
+    public ProjectDataSourceResponse mapDataSource(String projectId,
+                                                   MapDataSourceRequest request) {
         // 1. Authorize before reading project or datasource metadata.
         authorizationService.requirePermission(projectId, ProjectPermission.DATASOURCE_MANAGE);
 
@@ -203,59 +205,53 @@ public class ProjectService {
         String dataSourceCode = normalizeCode(request.dataSourceCode(), "dataSourceCode");
 
         // 3. Build the datasource key.
-        DataSourceKey key = new DataSourceKey(project.projectCode(), environment, dataSourceCode);
+        DataSourceKey key = new DataSourceKey(project.projectCode(),
+                                              environment,
+                                              dataSourceCode);
 
         // 4. Load datasource definition.
-        DataSource definition =
-                dataSourceRepository
-                        .findByCode(key.dataSourceCode())
-                        .orElseThrow(() -> new DataSourceNotFoundException(key.dataSourceCode()));
+        DataSource definition = dataSourceRepository.findByCode(key.dataSourceCode())
+                .orElseThrow(() -> new DataSourceNotFoundException(key.dataSourceCode()));
 
         if (!definition.enabled()) {
-            throw new IllegalArgumentException(
-                    "Data source is disabled: " + definition.dataSourceCode());
+            throw new IllegalArgumentException("Data source is disabled: " + definition.dataSourceCode());
         }
 
         // 5. Validate JDBC URL and approved target.
-        String jdbcUrl = request.jdbcUrl().strip();
+        String jdbcUrl = request.jdbcUrl()
+                .strip();
 
         validateJdbcUrl(dataSourceCode, definition.engine(), jdbcUrl);
 
         targetApprovalValidator.assertApproved(key, definition.engine(), jdbcUrl);
 
         // 6. Verify environment belongs to the project.
-        ProjectEnvironmentMapping environmentMapping =
-                projectRepository
-                        .findEnvironment(project.id(), environment)
-                        .orElseThrow(
-                                () ->
-                                        new IllegalArgumentException(
-                                                "Environment is not mapped to this project: "
-                                                        + environment.name()));
+        ProjectEnvironmentMapping environmentMapping = projectRepository.findEnvironment(project.id(), environment)
+                .orElseThrow(() -> new IllegalArgumentException("Environment is not mapped to this project: " + environment.name()));
 
         // 7. Generate the server-controlled Vault secret reference.
-        String secretRef =
-                secretRefFactory.forMapping(
-                        key.projectCode(), key.environment().name(), key.dataSourceCode());
+        String secretRef = secretRefFactory.forMapping(key.projectCode(),
+                                                       key.environment()
+                                                               .name(),
+                                                       key.dataSourceCode());
 
         Instant now = clock.instant();
 
         // 8. Create mapping.
-        ProjectDataSourceMapping mapping =
-                new ProjectDataSourceMapping(
-                        UUID.randomUUID().toString(),
-                        project.id(),
-                        environmentMapping.id(),
-                        environment,
-                        definition.id(),
-                        key.dataSourceCode(),
-                        definition.engine(),
-                        blankToNull(request.schemaName()),
-                        jdbcUrl,
-                        secretRef.strip(),
-                        request.enabledOrDefault(),
-                        now,
-                        now);
+        ProjectDataSourceMapping mapping = new ProjectDataSourceMapping(UUID.randomUUID()
+                .toString(),
+                                                                        project.id(),
+                                                                        environmentMapping.id(),
+                                                                        environment,
+                                                                        definition.id(),
+                                                                        key.dataSourceCode(),
+                                                                        definition.engine(),
+                                                                        blankToNull(request.schemaName()),
+                                                                        jdbcUrl,
+                                                                        secretRef.strip(),
+                                                                        request.enabledOrDefault(),
+                                                                        now,
+                                                                        now);
 
         // 9. Persist mapping.
         projectRepository.insertDataSource(mapping);
@@ -266,8 +262,8 @@ public class ProjectService {
         return toDataSourceResponse(mapping);
     }
 
-    public ProjectDataSourceConnectionResponse testDataSourceConnection(
-            String projectId, String projectDataSourceId) {
+    public ProjectDataSourceConnectionResponse testDataSourceConnection(String projectId,
+                                                                        String projectDataSourceId) {
         // 1. Authorize before accessing project metadata or Vault.
         authorizationService.requirePermission(projectId, ProjectPermission.CONNECTION_TEST);
 
@@ -275,22 +271,18 @@ public class ProjectService {
         Project project = requireProject(projectId);
 
         // 3. Load datasource mapping scoped to this project.
-        ProjectDataSourceMapping mapping =
-                projectRepository
-                        .findDataSource(projectId, projectDataSourceId)
-                        .orElseThrow(
-                                () -> new ProjectDataSourceNotFoundException(projectDataSourceId));
+        ProjectDataSourceMapping mapping = projectRepository.findDataSource(projectId, projectDataSourceId)
+                .orElseThrow(() -> new ProjectDataSourceNotFoundException(projectDataSourceId));
 
         // 4. Reject disabled datasource mappings.
         if (!mapping.enabled()) {
-            throw new IllegalArgumentException(
-                    "Project data source is disabled: " + projectDataSourceId);
+            throw new IllegalArgumentException("Project data source is disabled: " + projectDataSourceId);
         }
 
         // 5. Build datasource key.
-        DataSourceKey key =
-                new DataSourceKey(
-                        project.projectCode(), mapping.environment(), mapping.dataSourceCode());
+        DataSourceKey key = new DataSourceKey(project.projectCode(),
+                                              mapping.environment(),
+                                              mapping.dataSourceCode());
 
         // 6. Verify the database target is approved.
         targetApprovalValidator.assertApproved(key, mapping.engine(), mapping.jdbcUrl());
@@ -302,24 +294,21 @@ public class ProjectService {
 
         try {
             // 8. Execute connection test.
-            boolean connected =
-                    connectionTester.test(
-                            key,
-                            mapping.engine(),
-                            mapping.jdbcUrl(),
-                            credentials.username(),
-                            credentials.password());
+            boolean connected = connectionTester.test(key, mapping.engine(), mapping.jdbcUrl(), credentials.username(), credentials.password());
 
-            return new ProjectDataSourceConnectionResponse(
-                    mapping.id(),
-                    connected,
-                    elapsedMs(startedAt),
-                    connected ? "Connection successful" : "Connection validation failed");
+            return new ProjectDataSourceConnectionResponse(mapping.id(),
+                                                           connected,
+                                                           elapsedMs(startedAt),
+                                                           connected
+                                                                   ? "Connection successful"
+                                                                   : "Connection validation failed");
 
         } catch (DataAccessException ex) {
 
-            return new ProjectDataSourceConnectionResponse(
-                    mapping.id(), false, elapsedMs(startedAt), "Connection failed");
+            return new ProjectDataSourceConnectionResponse(mapping.id(),
+                                                           false,
+                                                           elapsedMs(startedAt),
+                                                           "Connection failed");
 
         } finally {
             // 9. Always clear credential material.
@@ -328,88 +317,73 @@ public class ProjectService {
     }
 
     private Project requireProject(String projectId) {
-        return projectRepository
-                .findById(projectId)
+        return projectRepository.findById(projectId)
                 .orElseThrow(() -> new ProjectNotFoundException(projectId));
     }
 
     private static ProjectSummaryResponse toSummary(Project project) {
-        return new ProjectSummaryResponse(
-                project.id(),
-                project.projectCode(),
-                project.projectName(),
-                project.ownerName(),
-                project.status(),
-                project.promotionMode(),
-                project.createdBy(),
-                project.createdAt(),
-                project.updatedAt());
+        return new ProjectSummaryResponse(project.id(),
+                                          project.projectCode(),
+                                          project.projectName(),
+                                          project.ownerName(),
+                                          project.status(),
+                                          project.promotionMode(),
+                                          project.createdBy(),
+                                          project.createdAt(),
+                                          project.updatedAt());
     }
 
-    private static ProjectDetailResponse toDetail(
-            Project project,
-            List<ProjectEnvironmentMapping> environments,
-            List<ProjectDataSourceMapping> dataSources) {
+    private static ProjectDetailResponse toDetail(Project project,
+                                                  List<ProjectEnvironmentMapping> environments,
+                                                  List<ProjectDataSourceMapping> dataSources) {
         Map<Environment, List<ProjectDataSourceResponse>> byEnvironment = new LinkedHashMap<>();
         for (ProjectEnvironmentMapping environment : environments) {
             byEnvironment.put(environment.environment(), new ArrayList<>());
         }
         for (ProjectDataSourceMapping dataSource : dataSources) {
-            byEnvironment
-                    .computeIfAbsent(dataSource.environment(), ignored -> new ArrayList<>())
+            byEnvironment.computeIfAbsent(dataSource.environment(), ignored -> new ArrayList<>())
                     .add(toDataSourceResponse(dataSource));
         }
 
-        List<ProjectEnvironmentResponse> environmentResponses =
-                environments.stream()
-                        .map(
-                                environment ->
-                                        new ProjectEnvironmentResponse(
-                                                environment.environment(),
-                                                environment.enabled(),
-                                                List.copyOf(
-                                                        byEnvironment.getOrDefault(
-                                                                environment.environment(),
-                                                                List.of()))))
-                        .toList();
+        List<ProjectEnvironmentResponse> environmentResponses = environments.stream()
+                .map(environment -> new ProjectEnvironmentResponse(environment.environment(),
+                                                                   environment.enabled(),
+                                                                   List.copyOf(byEnvironment.getOrDefault(environment.environment(), List.of()))))
+                .toList();
 
-        return new ProjectDetailResponse(
-                project.id(),
-                project.projectCode(),
-                project.projectName(),
-                project.ownerName(),
-                project.status(),
-                project.promotionMode(),
-                project.createdBy(),
-                environmentResponses,
-                project.createdAt(),
-                project.updatedAt());
+        return new ProjectDetailResponse(project.id(),
+                                         project.projectCode(),
+                                         project.projectName(),
+                                         project.ownerName(),
+                                         project.status(),
+                                         project.promotionMode(),
+                                         project.createdBy(),
+                                         environmentResponses,
+                                         project.createdAt(),
+                                         project.updatedAt());
     }
 
-    private static ProjectDataSourceResponse toDataSourceResponse(
-            ProjectDataSourceMapping mapping) {
-        return new ProjectDataSourceResponse(
-                mapping.id(),
-                mapping.dataSourceId(),
-                mapping.environment(),
-                mapping.dataSourceCode(),
-                mapping.engine(),
-                mapping.schemaName(),
-                mapping.secretRef(),
-                mapping.enabled());
+    private static ProjectDataSourceResponse toDataSourceResponse(ProjectDataSourceMapping mapping) {
+        return new ProjectDataSourceResponse(mapping.id(),
+                                             mapping.dataSourceId(),
+                                             mapping.environment(),
+                                             mapping.dataSourceCode(),
+                                             mapping.engine(),
+                                             mapping.schemaName(),
+                                             mapping.secretRef(),
+                                             mapping.enabled());
     }
 
-    private static void validateJdbcUrl(
-            String dataSourceCode, DatabaseEngine engine, String jdbcUrl) {
-        boolean compatible =
-                switch (engine) {
-                    case ORACLE -> jdbcUrl.startsWith("jdbc:oracle:thin:@");
-                    case POSTGRESQL -> jdbcUrl.startsWith("jdbc:postgresql://");
-                };
+    private static void validateJdbcUrl(String dataSourceCode,
+                                        DatabaseEngine engine,
+                                        String jdbcUrl) {
+        boolean compatible = switch (engine) {
+            case ORACLE -> jdbcUrl.startsWith("jdbc:oracle:thin:@");
+            case POSTGRESQL -> jdbcUrl.startsWith("jdbc:postgresql://");
+        };
         if (!compatible) {
-            throw new BadRequestException(
-                    "INVALID_JDBC_URL",
-                    dataSourceCode + " with JDBC URL must match " + engine.getValue() + " engine");
+            throw new BadRequestException("INVALID_JDBC_URL",
+                                          dataSourceCode + " with JDBC URL must match " + engine.getValue() + " engine");
         }
     }
 
@@ -417,11 +391,14 @@ public class ProjectService {
         return (System.nanoTime() - startedAt) / 1_000_000;
     }
 
-    private static String normalizeCode(String value, String fieldName) {
+    private static String normalizeCode(String value,
+                                        String fieldName) {
         if (value == null || value.isBlank()) {
-            throw new BadRequestException("INVALID_PROJECT_CODE", fieldName + " is required");
+            throw new BadRequestException("INVALID_PROJECT_CODE",
+                                          fieldName + " is required");
         }
-        return value.strip().toUpperCase(Locale.ROOT);
+        return value.strip()
+                .toUpperCase(Locale.ROOT);
     }
 
     private static String blankToNull(String value) {

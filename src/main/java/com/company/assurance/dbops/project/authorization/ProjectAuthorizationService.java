@@ -1,9 +1,7 @@
 package com.company.assurance.dbops.project.authorization;
 
-import com.company.assurance.dbops.project.entity.ProjectMember;
-import com.company.assurance.dbops.project.exception.ProjectAccessDeniedException;
-import com.company.assurance.dbops.project.repository.ProjectMemberRepository;
 import java.util.Objects;
+
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.AuthenticationTrustResolver;
 import org.springframework.security.authentication.AuthenticationTrustResolverImpl;
@@ -11,6 +9,10 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import com.company.assurance.dbops.project.entity.ProjectMember;
+import com.company.assurance.dbops.project.exception.ProjectAccessDeniedException;
+import com.company.assurance.dbops.project.repository.ProjectMemberRepository;
 
 @Service
 public class ProjectAuthorizationService {
@@ -24,12 +26,11 @@ public class ProjectAuthorizationService {
 
     public String requireAuthenticatedUserId() {
 
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        Authentication authentication = SecurityContextHolder.getContext()
+                .getAuthentication();
 
-        if (authentication == null
-                || !authentication.isAuthenticated()
-                || trustResolver.isAnonymous(authentication)
-                || authentication instanceof AnonymousAuthenticationToken) {
+        if (authentication == null || !authentication.isAuthenticated() || trustResolver.isAnonymous(
+                                                                                                     authentication) || authentication instanceof AnonymousAuthenticationToken) {
             throw new ProjectAccessDeniedException();
         }
 
@@ -51,10 +52,8 @@ public class ProjectAuthorizationService {
             throw new ProjectAccessDeniedException();
         }
 
-        ProjectMember member =
-                memberRepository
-                        .findByProjectIdAndUserId(projectId, userId)
-                        .orElseThrow(ProjectAccessDeniedException::new);
+        ProjectMember member = memberRepository.findByProjectIdAndUserId(projectId, userId)
+                .orElseThrow(ProjectAccessDeniedException::new);
 
         if (!member.enabled()) {
             throw new ProjectAccessDeniedException();
@@ -64,7 +63,8 @@ public class ProjectAuthorizationService {
     }
 
     @Transactional(readOnly = true)
-    public void requirePermission(String projectId, ProjectPermission permission) {
+    public void requirePermission(String projectId,
+                                  ProjectPermission permission) {
 
         Objects.requireNonNull(permission, "permission must not be null");
 
@@ -76,7 +76,8 @@ public class ProjectAuthorizationService {
     }
 
     @Transactional(readOnly = true)
-    public boolean hasPermission(String projectId, ProjectPermission permission) {
+    public boolean hasPermission(String projectId,
+                                 ProjectPermission permission) {
 
         if (permission == null) {
             return false;

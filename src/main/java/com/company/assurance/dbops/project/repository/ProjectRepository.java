@@ -1,5 +1,15 @@
 package com.company.assurance.dbops.project.repository;
 
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
+
 import com.company.assurance.dbops.datasource.engine.DatabaseEngine;
 import com.company.assurance.dbops.environment.Environment;
 import com.company.assurance.dbops.project.entity.Project;
@@ -9,14 +19,6 @@ import com.company.assurance.dbops.project.entity.ProjectStatus;
 import com.company.assurance.dbops.project.entity.PromotionMode;
 import com.company.assurance.dbops.project.exception.DuplicateProjectMappingException;
 import com.company.assurance.dbops.project.exception.ProjectAlreadyExistsException;
-import java.sql.Timestamp;
-import java.time.Instant;
-import java.util.List;
-import java.util.Optional;
-import org.springframework.dao.DuplicateKeyException;
-import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.stereotype.Repository;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Uses {@link JdbcClient} so project and mapping queries stay explicit, reviewable, and aligned
@@ -34,84 +36,76 @@ public class ProjectRepository {
     }
 
     public Optional<Project> findById(String projectId) {
-        return jdbcClient
-                .sql(
-                        """
+        return jdbcClient.sql("""
                               SELECT id, project_code, project_name, owner_name, status, promotion_mode,
                                      created_by, created_at, updated_at
                               FROM db_project
                               WHERE id = :id
                               """)
                 .param("id", projectId)
-                .query(
-                        (rs, ignored) ->
-                                new Project(
-                                        rs.getString("id"),
-                                        rs.getString("project_code"),
-                                        rs.getString("project_name"),
-                                        rs.getString("owner_name"),
-                                        ProjectStatus.valueOf(rs.getString("status")),
-                                        PromotionMode.valueOf(rs.getString("promotion_mode")),
-                                        rs.getString("created_by"),
-                                        rs.getTimestamp("created_at").toInstant(),
-                                        rs.getTimestamp("updated_at").toInstant()))
+                .query((rs,
+                        ignored) -> new Project(rs.getString("id"),
+                                                rs.getString("project_code"),
+                                                rs.getString("project_name"),
+                                                rs.getString("owner_name"),
+                                                ProjectStatus.valueOf(rs.getString("status")),
+                                                PromotionMode.valueOf(rs.getString("promotion_mode")),
+                                                rs.getString("created_by"),
+                                                rs.getTimestamp("created_at")
+                                                        .toInstant(),
+                                                rs.getTimestamp("updated_at")
+                                                        .toInstant()))
                 .optional();
     }
 
     public Optional<Project> findByCode(String projectCode) {
-        return jdbcClient
-                .sql(
-                        """
+        return jdbcClient.sql("""
                               SELECT id, project_code, project_name, owner_name, status, promotion_mode,
                                      created_by, created_at, updated_at
                               FROM db_project
                               WHERE project_code = :projectCode
                               """)
                 .param("projectCode", projectCode)
-                .query(
-                        (rs, ignored) ->
-                                new Project(
-                                        rs.getString("id"),
-                                        rs.getString("project_code"),
-                                        rs.getString("project_name"),
-                                        rs.getString("owner_name"),
-                                        ProjectStatus.valueOf(rs.getString("status")),
-                                        PromotionMode.valueOf(rs.getString("promotion_mode")),
-                                        rs.getString("created_by"),
-                                        rs.getTimestamp("created_at").toInstant(),
-                                        rs.getTimestamp("updated_at").toInstant()))
+                .query((rs,
+                        ignored) -> new Project(rs.getString("id"),
+                                                rs.getString("project_code"),
+                                                rs.getString("project_name"),
+                                                rs.getString("owner_name"),
+                                                ProjectStatus.valueOf(rs.getString("status")),
+                                                PromotionMode.valueOf(rs.getString("promotion_mode")),
+                                                rs.getString("created_by"),
+                                                rs.getTimestamp("created_at")
+                                                        .toInstant(),
+                                                rs.getTimestamp("updated_at")
+                                                        .toInstant()))
                 .optional();
     }
 
     public List<Project> findAll() {
-        return jdbcClient
-                .sql(
-                        """
+        return jdbcClient.sql("""
                               SELECT id, project_code, project_name, owner_name, status, promotion_mode,
                                      created_by, created_at, updated_at
                               FROM db_project
                               ORDER BY project_code
                               """)
-                .query(
-                        (rs, ignored) ->
-                                new Project(
-                                        rs.getString("id"),
-                                        rs.getString("project_code"),
-                                        rs.getString("project_name"),
-                                        rs.getString("owner_name"),
-                                        ProjectStatus.valueOf(rs.getString("status")),
-                                        PromotionMode.valueOf(rs.getString("promotion_mode")),
-                                        rs.getString("created_by"),
-                                        rs.getTimestamp("created_at").toInstant(),
-                                        rs.getTimestamp("updated_at").toInstant()))
+                .query((rs,
+                        ignored) -> new Project(rs.getString("id"),
+                                                rs.getString("project_code"),
+                                                rs.getString("project_name"),
+                                                rs.getString("owner_name"),
+                                                ProjectStatus.valueOf(rs.getString("status")),
+                                                PromotionMode.valueOf(rs.getString("promotion_mode")),
+                                                rs.getString("created_by"),
+                                                rs.getTimestamp("created_at")
+                                                        .toInstant(),
+                                                rs.getTimestamp("updated_at")
+                                                        .toInstant()))
                 .list();
     }
 
     public void insert(Project project) {
         try {
-            jdbcClient
-                    .sql(
-                            """
+            jdbcClient.sql("""
                            INSERT INTO db_project
                                (id, project_code, project_name, owner_name, status, promotion_mode,
                                 created_by, created_at, updated_at)
@@ -123,8 +117,12 @@ public class ProjectRepository {
                     .param("projectCode", project.projectCode())
                     .param("projectName", project.projectName())
                     .param("ownerName", project.ownerName())
-                    .param("status", project.status().name())
-                    .param("promotionMode", project.promotionMode().name())
+                    .param("status",
+                           project.status()
+                                   .name())
+                    .param("promotionMode",
+                           project.promotionMode()
+                                   .name())
                     .param("createdBy", project.createdBy())
                     .param("createdAt", Timestamp.from(project.createdAt()))
                     .param("updatedAt", Timestamp.from(project.updatedAt()))
@@ -134,32 +132,27 @@ public class ProjectRepository {
         }
     }
 
-    public Optional<ProjectEnvironmentMapping> findEnvironment(
-            String projectId, Environment environment) {
-        return jdbcClient
-                .sql(
-                        """
+    public Optional<ProjectEnvironmentMapping> findEnvironment(String projectId,
+                                                               Environment environment) {
+        return jdbcClient.sql("""
                               SELECT id, project_id, environment_code, enabled, created_at
                               FROM db_project_environment
                               WHERE project_id = :projectId AND environment_code = :environment
                               """)
                 .param("projectId", projectId)
                 .param("environment", environment.name())
-                .query(
-                        (rs, ignored) ->
-                                new ProjectEnvironmentMapping(
-                                        rs.getString("id"),
-                                        rs.getString("project_id"),
-                                        Environment.valueOf(rs.getString("environment_code")),
-                                        rs.getBoolean("enabled"),
-                                        rs.getTimestamp("created_at").toInstant()))
+                .query((rs,
+                        ignored) -> new ProjectEnvironmentMapping(rs.getString("id"),
+                                                                  rs.getString("project_id"),
+                                                                  Environment.valueOf(rs.getString("environment_code")),
+                                                                  rs.getBoolean("enabled"),
+                                                                  rs.getTimestamp("created_at")
+                                                                          .toInstant()))
                 .optional();
     }
 
     public List<ProjectEnvironmentMapping> findEnvironments(String projectId) {
-        return jdbcClient
-                .sql(
-                        """
+        return jdbcClient.sql("""
                               SELECT pe.id, pe.project_id, pe.environment_code, pe.enabled, pe.created_at
                               FROM db_project_environment pe
                               INNER JOIN db_environment e ON e.code = pe.environment_code
@@ -167,22 +160,19 @@ public class ProjectRepository {
                               ORDER BY e.sort_order
                               """)
                 .param("projectId", projectId)
-                .query(
-                        (rs, ignored) ->
-                                new ProjectEnvironmentMapping(
-                                        rs.getString("id"),
-                                        rs.getString("project_id"),
-                                        Environment.valueOf(rs.getString("environment_code")),
-                                        rs.getBoolean("enabled"),
-                                        rs.getTimestamp("created_at").toInstant()))
+                .query((rs,
+                        ignored) -> new ProjectEnvironmentMapping(rs.getString("id"),
+                                                                  rs.getString("project_id"),
+                                                                  Environment.valueOf(rs.getString("environment_code")),
+                                                                  rs.getBoolean("enabled"),
+                                                                  rs.getTimestamp("created_at")
+                                                                          .toInstant()))
                 .list();
     }
 
     public void insertEnvironment(ProjectEnvironmentMapping mapping) {
         try {
-            jdbcClient
-                    .sql(
-                            """
+            jdbcClient.sql("""
                            INSERT INTO db_project_environment
                                (id, project_id, environment_code, enabled, created_at)
                            VALUES
@@ -190,20 +180,20 @@ public class ProjectRepository {
                            """)
                     .param("id", mapping.id())
                     .param("projectId", mapping.projectId())
-                    .param("environment", mapping.environment().name())
+                    .param("environment",
+                           mapping.environment()
+                                   .name())
                     .param("enabled", mapping.enabled())
                     .param("createdAt", Timestamp.from(mapping.createdAt()))
                     .update();
         } catch (DuplicateKeyException ex) {
-            throw new DuplicateProjectMappingException(
-                    "Environment already mapped: " + mapping.environment().name());
+            throw new DuplicateProjectMappingException("Environment already mapped: " + mapping.environment()
+                    .name());
         }
     }
 
     public List<ProjectDataSourceMapping> findDataSources(String projectId) {
-        return jdbcClient
-                .sql(
-                        """
+        return jdbcClient.sql("""
                               SELECT ds.id,
                                      pe.project_id,
                                      ds.project_environment_id,
@@ -225,15 +215,14 @@ public class ProjectRepository {
                               ORDER BY env.sort_order, source.DATA_SOURCE
                               """)
                 .param("projectId", projectId)
-                .query((rs, ignored) -> mapDataSource(rs))
+                .query((rs,
+                        ignored) -> mapDataSource(rs))
                 .list();
     }
 
-    public Optional<ProjectDataSourceMapping> findDataSource(
-            String projectId, String projectDataSourceId) {
-        return jdbcClient
-                .sql(
-                        """
+    public Optional<ProjectDataSourceMapping> findDataSource(String projectId,
+                                                             String projectDataSourceId) {
+        return jdbcClient.sql("""
                               SELECT ds.id,
                                      pe.project_id,
                                      ds.project_environment_id,
@@ -254,15 +243,14 @@ public class ProjectRepository {
                               """)
                 .param("projectId", projectId)
                 .param("id", projectDataSourceId)
-                .query((rs, ignored) -> mapDataSource(rs))
+                .query((rs,
+                        ignored) -> mapDataSource(rs))
                 .optional();
     }
 
     public void insertDataSource(ProjectDataSourceMapping mapping) {
         try {
-            jdbcClient
-                    .sql(
-                            """
+            jdbcClient.sql("""
                            INSERT INTO db_project_env_datasource
                                (id, project_environment_id, data_source_id, schema_name,
                                 jdbc_url, secret_ref, enabled, created_at, updated_at)
@@ -281,19 +269,15 @@ public class ProjectRepository {
                     .param("updatedAt", Timestamp.from(mapping.updatedAt()))
                     .update();
         } catch (DuplicateKeyException ex) {
-            throw new DuplicateProjectMappingException(
-                    "Data source already mapped for environment "
-                            + mapping.environment().name()
-                            + ": "
-                            + mapping.dataSourceCode());
+            throw new DuplicateProjectMappingException("Data source already mapped for environment " + mapping.environment()
+                    .name() + ": " + mapping.dataSourceCode());
         }
     }
 
     @Transactional
-    public void touchProject(String projectId, Instant updatedAt) {
-        jdbcClient
-                .sql(
-                        """
+    public void touchProject(String projectId,
+                             Instant updatedAt) {
+        jdbcClient.sql("""
                        UPDATE db_project
                        SET updated_at = :updatedAt
                        WHERE id = :id
@@ -303,57 +287,55 @@ public class ProjectRepository {
                 .update();
     }
 
-    private static ProjectDataSourceMapping mapDataSource(java.sql.ResultSet rs)
-            throws java.sql.SQLException {
-        return new ProjectDataSourceMapping(
-                rs.getString("id"),
-                rs.getString("project_id"),
-                rs.getString("project_environment_id"),
-                Environment.valueOf(rs.getString("environment_code")),
-                rs.getString("data_source_id"),
-                rs.getString("DATA_SOURCE"),
-                DatabaseEngine.valueOf(rs.getString("engine")),
-                rs.getString("schema_name"),
-                rs.getString("jdbc_url"),
-                rs.getString("secret_ref"),
-                rs.getBoolean("enabled"),
-                rs.getTimestamp("created_at").toInstant(),
-                rs.getTimestamp("updated_at").toInstant());
+    private static ProjectDataSourceMapping mapDataSource(java.sql.ResultSet rs) throws java.sql.SQLException {
+        return new ProjectDataSourceMapping(rs.getString("id"),
+                                            rs.getString("project_id"),
+                                            rs.getString("project_environment_id"),
+                                            Environment.valueOf(rs.getString("environment_code")),
+                                            rs.getString("data_source_id"),
+                                            rs.getString("DATA_SOURCE"),
+                                            DatabaseEngine.valueOf(rs.getString("engine")),
+                                            rs.getString("schema_name"),
+                                            rs.getString("jdbc_url"),
+                                            rs.getString("secret_ref"),
+                                            rs.getBoolean("enabled"),
+                                            rs.getTimestamp("created_at")
+                                                    .toInstant(),
+                                            rs.getTimestamp("updated_at")
+                                                    .toInstant());
     }
 
     public List<Project> findAccessibleByUserId(String userId) {
-        return jdbcClient
-                .sql(
-                        """
-                        SELECT p.id,
-                               p.project_code,
-                               p.project_name,
-                               p.owner_name,
-                               p.status,
-                               p.promotion_mode,
-                               p.created_by,
-                               p.created_at,
-                               p.updated_at
-                        FROM db_project p
-                        INNER JOIN db_project_member pm
-                            ON pm.project_id = p.id
-                        WHERE pm.user_id = :userId
-                          AND pm.enabled = TRUE
-                        ORDER BY p.project_code
-                        """)
+        return jdbcClient.sql("""
+                              SELECT p.id,
+                                     p.project_code,
+                                     p.project_name,
+                                     p.owner_name,
+                                     p.status,
+                                     p.promotion_mode,
+                                     p.created_by,
+                                     p.created_at,
+                                     p.updated_at
+                              FROM db_project p
+                              INNER JOIN db_project_member pm
+                                  ON pm.project_id = p.id
+                              WHERE pm.user_id = :userId
+                                AND pm.enabled = TRUE
+                              ORDER BY p.project_code
+                              """)
                 .param("userId", userId)
-                .query(
-                        (rs, ignored) ->
-                                new Project(
-                                        rs.getString("id"),
-                                        rs.getString("project_code"),
-                                        rs.getString("project_name"),
-                                        rs.getString("owner_name"),
-                                        ProjectStatus.valueOf(rs.getString("status")),
-                                        PromotionMode.valueOf(rs.getString("promotion_mode")),
-                                        rs.getString("created_by"),
-                                        rs.getTimestamp("created_at").toInstant(),
-                                        rs.getTimestamp("updated_at").toInstant()))
+                .query((rs,
+                        ignored) -> new Project(rs.getString("id"),
+                                                rs.getString("project_code"),
+                                                rs.getString("project_name"),
+                                                rs.getString("owner_name"),
+                                                ProjectStatus.valueOf(rs.getString("status")),
+                                                PromotionMode.valueOf(rs.getString("promotion_mode")),
+                                                rs.getString("created_by"),
+                                                rs.getTimestamp("created_at")
+                                                        .toInstant(),
+                                                rs.getTimestamp("updated_at")
+                                                        .toInstant()))
                 .list();
     }
 }

@@ -1,13 +1,10 @@
 package com.company.assurance.dbops.datasource.api.controller;
 
-import com.company.assurance.dbops.common.api.ApiResponse;
-import com.company.assurance.dbops.common.api.CorrelationIdFilter;
-import com.company.assurance.dbops.datasource.api.data.request.DataSourceRequest;
-import com.company.assurance.dbops.datasource.api.data.response.DataSourceResponse;
-import com.company.assurance.dbops.datasource.api.service.DataSourceService;
+import java.util.List;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
-import java.util.List;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -16,6 +13,12 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import com.company.assurance.dbops.common.api.ApiResponse;
+import com.company.assurance.dbops.common.api.CorrelationIdFilter;
+import com.company.assurance.dbops.datasource.api.data.request.DataSourceRequest;
+import com.company.assurance.dbops.datasource.api.data.response.DataSourceResponse;
+import com.company.assurance.dbops.datasource.api.service.DataSourceService;
 
 @RestController
 @RequestMapping("/api/v1/data-sources")
@@ -28,8 +31,8 @@ public class DataSourceController {
     }
 
     @PostMapping
-    ResponseEntity<ApiResponse<DataSourceResponse>> create(
-            @Valid @RequestBody DataSourceRequest request, HttpServletRequest httpRequest) {
+    ResponseEntity<ApiResponse<DataSourceResponse>> create(@Valid @RequestBody DataSourceRequest request,
+                                                           HttpServletRequest httpRequest) {
         DataSourceResponse created = service.create(request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok(created, correlationId(httpRequest)));
@@ -41,13 +44,15 @@ public class DataSourceController {
     }
 
     @GetMapping("/{dataSourceId}")
-    ApiResponse<DataSourceResponse> get(
-            @PathVariable String dataSourceId, HttpServletRequest httpRequest) {
+    ApiResponse<DataSourceResponse> get(@PathVariable String dataSourceId,
+                                        HttpServletRequest httpRequest) {
         return ApiResponse.ok(service.get(dataSourceId), correlationId(httpRequest));
     }
 
     private static String correlationId(HttpServletRequest request) {
         Object value = request.getAttribute(CorrelationIdFilter.REQUEST_ATTRIBUTE);
-        return value == null ? null : value.toString();
+        return value == null
+                ? null
+                : value.toString();
     }
 }

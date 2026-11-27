@@ -1,17 +1,7 @@
 package com.company.assurance.dbops.project;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
-import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-
 import java.util.UUID;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,27 +13,41 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
+
 import tools.jackson.databind.ObjectMapper;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
 @ActiveProfiles("test")
 public class ProjectMemberApiIntegrationTests {
     private static final String BASE_URL = "/api/v1/projects/{projectId}/members";
 
-    @Autowired private WebApplicationContext webApplicationContext;
+    @Autowired
+    private WebApplicationContext webApplicationContext;
 
-    @Autowired private ObjectMapper objectMapper;
+    @Autowired
+    private ObjectMapper objectMapper;
 
-    @Autowired private JdbcTemplate jdbcTemplate;
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
-        mockMvc =
-                MockMvcBuilders.webAppContextSetup(webApplicationContext)
-                        .apply(springSecurity())
-                        .build();
+        mockMvc = MockMvcBuilders.webAppContextSetup(webApplicationContext)
+                .apply(springSecurity())
+                .build();
     }
 
     @Test
@@ -62,41 +66,31 @@ public class ProjectMemberApiIntegrationTests {
     void adminCanAddMember() throws Exception {
         String projectId = createProject();
 
-        MvcResult result =
-                mockMvc.perform(
-                                post(BASE_URL, projectId)
-                                        .with(user("test-admin"))
-                                        .contentType(MediaType.APPLICATION_JSON)
-                                        .content(
-                                                """
-                                                {
-                                                  "userId": "test-dba",
-                                                  "role": "DBA"
-                                                }
-                                                """))
-                        .andExpect(status().isCreated())
-                        .andExpect(jsonPath("$.data.userId").value("test-dba"))
-                        .andExpect(jsonPath("$.data.role").value("DBA"))
-                        .andExpect(jsonPath("$.data.enabled").value(true))
-                        .andReturn();
+        MvcResult result = mockMvc.perform(post(BASE_URL, projectId).with(user("test-admin"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                         {
+                           "userId": "test-dba",
+                           "role": "DBA"
+                         }
+                         """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.userId").value("test-dba"))
+                .andExpect(jsonPath("$.data.role").value("DBA"))
+                .andExpect(jsonPath("$.data.enabled").value(true))
+                .andReturn();
 
         String memberId = dataField(result, "memberId");
 
-        Integer count =
-                jdbcTemplate.queryForObject(
-                        """
-                SELECT COUNT(*)
-                FROM db_project_member
-                WHERE id = ?
-                  AND project_id = ?
-                  AND user_id = ?
-                  AND role_code = 'DBA'
-                  AND enabled = TRUE
-                """,
-                        Integer.class,
-                        memberId,
-                        projectId,
-                        "test-dba");
+        Integer count = jdbcTemplate.queryForObject("""
+                                                    SELECT COUNT(*)
+                                                    FROM db_project_member
+                                                    WHERE id = ?
+                                                      AND project_id = ?
+                                                      AND user_id = ?
+                                                      AND role_code = 'DBA'
+                                                      AND enabled = TRUE
+                                                    """, Integer.class, memberId, projectId, "test-dba");
 
         assertEquals(1, count);
     }
@@ -107,17 +101,14 @@ public class ProjectMemberApiIntegrationTests {
 
         addMember(projectId, "test-dba", "DBA");
 
-        mockMvc.perform(
-                        post(BASE_URL, projectId)
-                                .with(user("test-admin"))
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(
-                                        """
-                                    {
-                                      "userId": "test-dba",
-                                      "role": "DBA"
-                                    }
-                                    """))
+        mockMvc.perform(post(BASE_URL, projectId).with(user("test-admin"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                         {
+                           "userId": "test-dba",
+                           "role": "DBA"
+                         }
+                         """))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.error.code").value("PROJECT_MEMBER_ALREADY_EXISTS"));
@@ -128,24 +119,17 @@ public class ProjectMemberApiIntegrationTests {
         String projectId = createProject();
         String memberId = addMember(projectId, "test-dba", "DBA");
 
-        mockMvc.perform(
-                        patch(BASE_URL + "/{memberId}/role", projectId, memberId)
-                                .with(user("test-admin"))
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(
-                                        """
-                                        {
-                                          "role": "OPERATOR"
-                                        }
-                                        """))
+        mockMvc.perform(patch(BASE_URL + "/{memberId}/role", projectId, memberId).with(user("test-admin"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                         {
+                           "role": "OPERATOR"
+                         }
+                         """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.role").value("OPERATOR"));
 
-        String role =
-                jdbcTemplate.queryForObject(
-                        "SELECT role_code FROM db_project_member WHERE id = ?",
-                        String.class,
-                        memberId);
+        String role = jdbcTemplate.queryForObject("SELECT role_code FROM db_project_member WHERE id = ?", String.class, memberId);
 
         assertEquals("OPERATOR", role);
     }
@@ -157,21 +141,13 @@ public class ProjectMemberApiIntegrationTests {
 
         updateStatus(projectId, memberId, false);
 
-        Boolean disabled =
-                jdbcTemplate.queryForObject(
-                        "SELECT enabled FROM db_project_member WHERE id = ?",
-                        Boolean.class,
-                        memberId);
+        Boolean disabled = jdbcTemplate.queryForObject("SELECT enabled FROM db_project_member WHERE id = ?", Boolean.class, memberId);
 
         assertFalse(disabled);
 
         updateStatus(projectId, memberId, true);
 
-        Boolean enabled =
-                jdbcTemplate.queryForObject(
-                        "SELECT enabled FROM db_project_member WHERE id = ?",
-                        Boolean.class,
-                        memberId);
+        Boolean enabled = jdbcTemplate.queryForObject("SELECT enabled FROM db_project_member WHERE id = ?", Boolean.class, memberId);
 
         assertTrue(enabled);
     }
@@ -180,34 +156,23 @@ public class ProjectMemberApiIntegrationTests {
     void cannotDisableLastAdministrator() throws Exception {
         String projectId = createProject();
 
-        String adminMemberId =
-                jdbcTemplate.queryForObject(
-                        """
-                SELECT id
-                FROM db_project_member
-                WHERE project_id = ?
-                  AND user_id = 'test-admin'
-                """,
-                        String.class,
-                        projectId);
+        String adminMemberId = jdbcTemplate.queryForObject("""
+                                                           SELECT id
+                                                           FROM db_project_member
+                                                           WHERE project_id = ?
+                                                             AND user_id = 'test-admin'
+                                                           """, String.class, projectId);
 
-        mockMvc.perform(
-                        patch(BASE_URL + "/{memberId}/status", projectId, adminMemberId)
-                                .with(user("test-admin"))
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(
-                                        """
-                                        {
-                                          "enabled": false
-                                        }
-                                        """))
+        mockMvc.perform(patch(BASE_URL + "/{memberId}/status", projectId, adminMemberId).with(user("test-admin"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                         {
+                           "enabled": false
+                         }
+                         """))
                 .andExpect(status().isConflict());
 
-        Boolean enabled =
-                jdbcTemplate.queryForObject(
-                        "SELECT enabled FROM db_project_member WHERE id = ?",
-                        Boolean.class,
-                        adminMemberId);
+        Boolean enabled = jdbcTemplate.queryForObject("SELECT enabled FROM db_project_member WHERE id = ?", Boolean.class, adminMemberId);
 
         assertTrue(enabled);
     }
@@ -217,29 +182,22 @@ public class ProjectMemberApiIntegrationTests {
         String projectId = createProject();
         addMember(projectId, "test-viewer", "VIEWER");
 
-        mockMvc.perform(
-                        post(BASE_URL, projectId)
-                                .with(user("test-viewer"))
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(
-                                        """
-                                        {
-                                          "userId": "unauthorized-target",
-                                          "role": "DBA"
-                                        }
-                                        """))
+        mockMvc.perform(post(BASE_URL, projectId).with(user("test-viewer"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                         {
+                           "userId": "unauthorized-target",
+                           "role": "DBA"
+                         }
+                         """))
                 .andExpect(status().isForbidden());
 
-        Integer count =
-                jdbcTemplate.queryForObject(
-                        """
-                SELECT COUNT(*)
-                FROM db_project_member
-                WHERE project_id = ?
-                  AND user_id = 'unauthorized-target'
-                """,
-                        Integer.class,
-                        projectId);
+        Integer count = jdbcTemplate.queryForObject("""
+                                                    SELECT COUNT(*)
+                                                    FROM db_project_member
+                                                    WHERE project_id = ?
+                                                      AND user_id = 'unauthorized-target'
+                                                    """, Integer.class, projectId);
 
         assertEquals(0, count);
     }
@@ -251,23 +209,16 @@ public class ProjectMemberApiIntegrationTests {
 
         String memberB = addMember(projectB, "other-member", "VIEWER");
 
-        mockMvc.perform(
-                        patch(BASE_URL + "/{memberId}/role", projectA, memberB)
-                                .with(user("test-admin"))
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(
-                                        """
-                                        {
-                                          "role": "DBA"
-                                        }
-                                        """))
+        mockMvc.perform(patch(BASE_URL + "/{memberId}/role", projectA, memberB).with(user("test-admin"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                         {
+                           "role": "DBA"
+                         }
+                         """))
                 .andExpect(status().isNotFound());
 
-        String role =
-                jdbcTemplate.queryForObject(
-                        "SELECT role_code FROM db_project_member WHERE id = ?",
-                        String.class,
-                        memberB);
+        String role = jdbcTemplate.queryForObject("SELECT role_code FROM db_project_member WHERE id = ?", String.class, memberB);
 
         assertEquals("VIEWER", role);
     }
@@ -276,98 +227,85 @@ public class ProjectMemberApiIntegrationTests {
     void unauthenticatedUserCannotListMembers() throws Exception {
         String projectId = createProject();
 
-        mockMvc.perform(get(BASE_URL, projectId)).andExpect(status().isUnauthorized());
+        mockMvc.perform(get(BASE_URL, projectId))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
     void invalidMemberRequestReturnsBadRequest() throws Exception {
         String projectId = createProject();
 
-        mockMvc.perform(
-                        post(BASE_URL, projectId)
-                                .with(user("test-admin"))
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(
-                                        """
-                                        {
-                                          "userId": "",
-                                          "role": null
-                                        }
-                                        """))
+        mockMvc.perform(post(BASE_URL, projectId).with(user("test-admin"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                         {
+                           "userId": "",
+                           "role": null
+                         }
+                         """))
                 .andExpect(status().isBadRequest());
     }
 
     private String createProject() throws Exception {
-        String code =
-                "P_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase();
+        String code = "P_" + UUID.randomUUID()
+                .toString()
+                .replace("-", "")
+                .substring(0, 16)
+                .toUpperCase();
 
-        MvcResult result =
-                mockMvc.perform(
-                                post("/api/v1/projects")
-                                        .with(
-                                                user("test-admin")
-                                                        .authorities(
-                                                                new org.springframework.security
-                                                                        .core.authority
-                                                                        .SimpleGrantedAuthority(
-                                                                        "PROJECT_CREATE")))
-                                        .contentType(MediaType.APPLICATION_JSON)
-                                        .content(
-                                                """
-                                                {
-                                                  "projectCode": "%s",
-                                                  "projectName": "Membership Test Project",
-                                                  "ownerName": "Security Team"
-                                                }
-                                                """
-                                                        .formatted(code)))
-                        .andExpect(status().isCreated())
-                        .andReturn();
+        MvcResult result = mockMvc.perform(post("/api/v1/projects").with(user("test-admin").authorities(
+                                                                                                        new org.springframework.security.core.authority.SimpleGrantedAuthority("PROJECT_CREATE")))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                         {
+                           "projectCode": "%s",
+                           "projectName": "Membership Test Project",
+                           "ownerName": "Security Team"
+                         }
+                         """.formatted(code)))
+                .andExpect(status().isCreated())
+                .andReturn();
 
         return dataField(result, "projectId");
     }
 
-    private String addMember(String projectId, String userId, String role) throws Exception {
+    private String addMember(String projectId,
+                             String userId,
+                             String role) throws Exception {
 
-        MvcResult result =
-                mockMvc.perform(
-                                post(BASE_URL, projectId)
-                                        .with(user("test-admin"))
-                                        .contentType(MediaType.APPLICATION_JSON)
-                                        .content(
-                                                """
-                                                {
-                                                  "userId": "%s",
-                                                  "role": "%s"
-                                                }
-                                                """
-                                                        .formatted(userId, role)))
-                        .andExpect(status().isCreated())
-                        .andReturn();
+        MvcResult result = mockMvc.perform(post(BASE_URL, projectId).with(user("test-admin"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                         {
+                           "userId": "%s",
+                           "role": "%s"
+                         }
+                         """.formatted(userId, role)))
+                .andExpect(status().isCreated())
+                .andReturn();
 
         return dataField(result, "memberId");
     }
 
-    private void updateStatus(String projectId, String memberId, boolean enabled) throws Exception {
+    private void updateStatus(String projectId,
+                              String memberId,
+                              boolean enabled) throws Exception {
 
-        mockMvc.perform(
-                        patch(BASE_URL + "/{memberId}/status", projectId, memberId)
-                                .with(user("test-admin"))
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(
-                                        """
-                                        {
-                                          "enabled": %s
-                                        }
-                                        """
-                                                .formatted(enabled)))
+        mockMvc.perform(patch(BASE_URL + "/{memberId}/status", projectId, memberId).with(user("test-admin"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                         {
+                           "enabled": %s
+                         }
+                         """.formatted(enabled)))
                 .andExpect(status().isOk());
     }
 
-    private String dataField(MvcResult result, String field) throws Exception {
+    private String dataField(MvcResult result,
+                             String field) throws Exception {
 
-        return objectMapper
-                .readTree(result.getResponse().getContentAsString())
+        return objectMapper.readTree(result.getResponse()
+                .getContentAsString())
                 .path("data")
                 .path(field)
                 .asString();
