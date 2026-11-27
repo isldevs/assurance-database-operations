@@ -38,6 +38,8 @@ public class ProjectMembershipTestFixture {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public ProjectMembershipFixture create() {
 
+        inspectDatabaseConstraints();
+
         var fixture = ProjectMembershipFixture.create();
         var now = clock.instant();
 
@@ -154,5 +156,22 @@ public class ProjectMembershipTestFixture {
                 .param("projectId", projectId)
                 .param("projectCode", projectCode)
                 .update();
+    }
+
+    private void inspectDatabaseConstraints() {
+
+        var constraints = jdbcClient.sql("""
+                                         SELECT constraint_name,
+                                                check_clause
+                                         FROM information_schema.check_constraints
+                                         WHERE LOWER(constraint_name) IN (
+                                             'ck_db_project_status',
+                                             'ck_db_project_promotion'
+                                         )
+                                         """)
+                .query()
+                .listOfRows();
+
+        constraints.forEach(System.out::println);
     }
 }

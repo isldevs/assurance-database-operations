@@ -10,7 +10,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
 import org.springframework.http.HttpMethod;
-import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -18,8 +17,11 @@ import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
+
+import com.company.assurance.dbops.security.oauth2.OAuth2AuthenticationEntryPoint;
 
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfig {
@@ -116,26 +118,44 @@ public class SecurityConfig {
      * Target user IDs are not currently verified against enterprise IAM. Production
      * deployment must not permit unverified membership creation.
      */
+
     @Bean
     @Profile("oauth2 & !local & !test")
-    SecurityFilterChain oauth2SecurityFilterChain(HttpSecurity http) {
+    SecurityFilterChain oauth2SecurityFilterChain(HttpSecurity http,
+                                                  JwtAuthenticationConverter jwtAuthenticationConverter,
+                                                  OAuth2AuthenticationEntryPoint oauth2AuthenticationEntryPoint) {
+
         http.csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .requestCache(AbstractHttpConfigurer::disable)
+                .formLogin(AbstractHttpConfigurer::disable)
+                .httpBasic(AbstractHttpConfigurer::disable)
+                .exceptionHandling(ex -> ex.authenticationEntryPoint(oauth2AuthenticationEntryPoint)
+                        .accessDeniedHandler(accessDeniedHandler))
                 .authorizeHttpRequests(auth -> auth.requestMatchers("/actuator/health", "/actuator/info")
                         .permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/projects")
                         .hasAuthority("PROJECT_CREATE")
                         .anyRequest()
                         .authenticated())
-                .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()));
+                .oauth2ResourceServer(oauth2 -> oauth2.authenticationEntryPoint(oauth2AuthenticationEntryPoint)
+                        .accessDeniedHandler(accessDeniedHandler)
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter)));
 
         return http.build();
     }
 
     @Bean
-    @Profile("!local & !test & !oauth2")
+    @Profile({"!local & !test & !oauth2", "local & test", "local & oauth2", "test & oauth2"})
     SecurityFilterChain denyAllSecurityFilterChain(HttpSecurity http) {
+
         http.csrf(AbstractHttpConfigurer::disable)
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .requestCache(AbstractHttpConfigurer::disable)
+                .formLogin(AbstractHttpConfigurer::disable)
+                .httpBasic(AbstractHttpConfigurer::disable)
+                .exceptionHandling(ex -> ex.authenticationEntryPoint(authenticationEntryPoint)
+                        .accessDeniedHandler(accessDeniedHandler))
                 .authorizeHttpRequests(auth -> auth.anyRequest()
                         .denyAll());
 

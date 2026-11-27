@@ -14,17 +14,22 @@ import com.company.assurance.dbops.datasource.engine.DatabaseEngine;
 
 @Component
 public final class TargetApprovalValidator {
+
     private final Map<DataSourceKey, ApprovedTarget> approvedTargets;
 
     public TargetApprovalValidator(TargetApprovalProperties policy,
                                    DatabaseOperationsProperties operations) {
+
         Map<DataSourceKey, ApprovedTarget> targets = new HashMap<>();
+
         for (ApprovedTarget target : policy.approvedTargets()) {
+
             if (!target.nonProductionConfirmed()) {
                 throw new IllegalStateException("Target approval requires non-production confirmation");
             }
 
             ApprovedTarget existing = targets.putIfAbsent(target.key(), target);
+
             if (existing != null) {
                 throw new IllegalStateException("Duplicate database target approval");
             }
@@ -40,6 +45,7 @@ public final class TargetApprovalValidator {
     }
 
     public void assertApproved(DataSourceRegistrationProperties registration) {
+
         assertApproved(registration.key(), registration.engine(), registration.jdbcUrl());
     }
 
@@ -49,10 +55,17 @@ public final class TargetApprovalValidator {
 
         ApprovedTarget approved = approvedTargets.get(key);
 
-        if (approved == null || approved.engine() != engine || !approved.jdbcUrl()
-                .equals(jdbcUrl)) {
+        if (approved == null) {
+            throw new DBTargetPolicyNotApprovedException(TargetApprovalRejectionReason.TARGET_NOT_REGISTERED);
+        }
 
-            throw new DBTargetPolicyNotApprovedException();
+        if (approved.engine() != engine) {
+            throw new DBTargetPolicyNotApprovedException(TargetApprovalRejectionReason.ENGINE_MISMATCH);
+        }
+
+        if (!approved.jdbcUrl()
+                .equals(jdbcUrl)) {
+            throw new DBTargetPolicyNotApprovedException(TargetApprovalRejectionReason.JDBC_URL_MISMATCH);
         }
     }
 }

@@ -2,7 +2,6 @@ package com.company.assurance.dbops.security;
 
 import java.util.List;
 
-import com.company.assurance.dbops.fixture.ProjectMembershipFixture;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,6 +16,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import com.company.assurance.dbops.fixture.ProjectMembershipFixture;
 import com.company.assurance.dbops.fixture.ProjectMembershipFixtureConfiguration;
 import com.company.assurance.dbops.fixture.ProjectMembershipTestFixture;
 import com.company.assurance.dbops.project.authorization.ProjectRole;

@@ -1,0 +1,64 @@
+
+spring:
+  config:
+    activate:
+      on-profile: oauth2-test
+
+  datasource:
+    url: jdbc:h2:mem:dbops_oauth2;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE;INIT=CREATE DOMAIN IF NOT EXISTS TIMESTAMPTZ AS TIMESTAMP WITH TIME ZONE
+    username: sa
+    password: ""
+    driver-class-name: org.h2.Driver
+
+    hikari:
+      pool-name: dbops-oauth2-test
+      maximum-pool-size: 5
+      minimum-idle: 1
+      connection-timeout: 5000
+      validation-timeout: 3000
+
+  flyway:
+    enabled: true
+    clean-disabled: true
+
+vault:
+  address: http://127.0.0.1:8200
+  token: test-vault-token
+  secret-path: projects/{PROJECT_CODE}/environments/{ENVIRONMENT}/data-sources/{DATA_SOURCE}
+
+management:
+  endpoints:
+    access:
+      default: none
+
+logging:
+  level:
+    root: WARN
+    org.springframework.security: WARN
+    org.springframework.jdbc.core: WARN
+    org.springframework.jdbc.core.JdbcTemplate: WARN
+    org.springframework.jdbc.core.StatementCreatorUtils: WARN
+
+db-operations:
+  maximum-total-connections: 3
+
+  registrations:
+    - project-code: DEMO
+      environment: UAT
+      data-source-code: TEST_DB
+      engine: POSTGRESQL
+      jdbc-url: jdbc:postgresql://127.0.0.1:1/unused
+      username: test
+      password: test-fixture-not-a-real-secret
+      enabled: false
+      pool:
+        maximum-pool-size: 1
+
+db-target-policy:
+  approved-targets:
+    - project-code: SECURITY_TEST
+      environment: UAT
+      data-source-code: SECURITY_CORE_DB
+      engine: POSTGRESQL
+      jdbc-url: jdbc:postgresql://127.0.0.1:1/security_test
+      non-production-confirmed: true

@@ -43,7 +43,11 @@ out/
 application-secrets.yml
 application-secrets.yaml
 
+# Application logs
+/logs/
 *.log
+*.logs
+*.log.gz
 
 # Generated Tomcat directories
 /catalina.base_IS_UNDEFINED/

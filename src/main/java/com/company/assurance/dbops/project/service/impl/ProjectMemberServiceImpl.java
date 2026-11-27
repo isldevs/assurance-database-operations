@@ -63,7 +63,7 @@ public class ProjectMemberServiceImpl implements ProjectMemberService {
                 .strip();
 
         /*
-         * TODO(IAM-INTEGRATION): Validate targetUserId against the enterprise SSO/IAM
+         * TODO:
          * platform.
          *
          * Requirements: 1. Verify that the user exists in the authoritative IAM

@@ -16,6 +16,25 @@ java {
     }
 }
 
+sourceSets {
+    integrationTest {
+        // Real-engine tests have a separate source set and explicit task.
+        java.srcDir 'src/integrationTest/java'
+        resources.srcDir 'src/integrationTest/resources'
+
+        compileClasspath += sourceSets.main.output
+        compileClasspath += sourceSets.test.output
+
+        runtimeClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.test.output
+    }
+}
+
+configurations {
+    integrationTestImplementation.extendsFrom testImplementation
+    integrationTestRuntimeOnly.extendsFrom testRuntimeOnly
+}
+
 dependencies {
     implementation platform(libs.spring.boot.bom)
     implementation platform(libs.opentelemetry.bom)
@@ -66,17 +85,9 @@ dependencies {
     testRuntimeOnly libs.junit.platform.launcher
     // In-memory metadata DB for unit/context tests. Local/prod use Docker or managed Postgres.
     testRuntimeOnly libs.h2
-}
 
-sourceSets {
-    integrationTest {
-        // Real-engine tests have a separate source set and explicit task.
-        java.srcDir 'src/integrationTest/java'
-        resources.srcDir 'src/integrationTest/resources'
-
-        compileClasspath += sourceSets.main.output
-        runtimeClasspath += sourceSets.main.output
-    }
+    integrationTestImplementation libs.testcontainers.junit.jupiter
+    integrationTestImplementation libs.testcontainers.postgresql
 }
 
 tasks.withType(JavaCompile).configureEach {
