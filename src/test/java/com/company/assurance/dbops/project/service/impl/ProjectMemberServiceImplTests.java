@@ -135,7 +135,7 @@ public class ProjectMemberServiceImplTests {
 
         var result = service.updateRole(PROJECT_ID, MEMBER_ID, new ProjectMemberRoleRequest(ProjectRole.OPERATOR));
 
-        verify(memberRepository).updateRole(PROJECT_ID, MEMBER_ID, ProjectRole.OPERATOR, clock.instant());
+        verify(memberRepository).updateRole(PROJECT_ID, MEMBER_ID, ProjectRole.OPERATOR);
 
         assertEquals(ProjectRole.OPERATOR, result.role());
         assertTrue(result.enabled());
@@ -152,7 +152,7 @@ public class ProjectMemberServiceImplTests {
         assertThrows(LastProjectAdministratorException.class,
                      () -> service.updateRole(PROJECT_ID, MEMBER_ID, new ProjectMemberRoleRequest(ProjectRole.VIEWER)));
 
-        verify(memberRepository, never()).updateRole(any(), any(), any(), clock.instant());
+        verify(memberRepository, never()).updateRole(any(), any(), any());
     }
 
     @Test
@@ -167,7 +167,7 @@ public class ProjectMemberServiceImplTests {
 
         assertEquals(ProjectRole.VIEWER, result.role());
 
-        verify(memberRepository).updateRole(PROJECT_ID, MEMBER_ID, ProjectRole.VIEWER, clock.instant());
+        verify(memberRepository).updateRole(PROJECT_ID, MEMBER_ID, ProjectRole.VIEWER);
     }
 
     @Test
@@ -215,7 +215,7 @@ public class ProjectMemberServiceImplTests {
 
         assertThrows(ProjectMemberNotFoundException.class, () -> service.updateRole(PROJECT_ID, MEMBER_ID, new ProjectMemberRoleRequest(ProjectRole.DBA)));
 
-        verify(memberRepository, never()).updateRole(any(), any(), any(), clock.instant());
+        verify(memberRepository, never()).updateRole(any(), any(), any());
     }
 
     @Test

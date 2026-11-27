@@ -2,42 +2,58 @@ package com.company.assurance.dbops.project.authorization;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-public class ProjectRoleTests {
+class ProjectRoleTests {
 
-    @ParameterizedTest
-    @CsvSource({"PROJECT_ADMIN, PROJECT_READ, true", "PROJECT_ADMIN, ENVIRONMENT_MANAGE, true", "PROJECT_ADMIN, DATASOURCE_MANAGE, true", "PROJECT_ADMIN, CONNECTION_TEST, true", "PROJECT_ADMIN, MEMBER_MANAGE, true", "DBA, PROJECT_READ, true", "DBA, ENVIRONMENT_MANAGE, false", "DBA, DATASOURCE_MANAGE, true", "DBA, CONNECTION_TEST, true", "DBA, MEMBER_MANAGE, false", "OPERATOR, PROJECT_READ, true", "OPERATOR, ENVIRONMENT_MANAGE, false", "OPERATOR, DATASOURCE_MANAGE, false", "OPERATOR, CONNECTION_TEST, true", "OPERATOR, MEMBER_MANAGE, false", "VIEWER, PROJECT_READ, true", "VIEWER, ENVIRONMENT_MANAGE, false", "VIEWER, DATASOURCE_MANAGE, false", "VIEWER, CONNECTION_TEST, false", "VIEWER, MEMBER_MANAGE, false"})
-    void enforcesPermissionMatrix(ProjectRole role,
-                                  ProjectPermission permission,
-                                  boolean expected) {
+    @ParameterizedTest(name = "{0} has exactly its approved permissions")
+    @EnumSource(ProjectRole.class)
+    void permissions_matchesApprovedContract(ProjectRole role) {
 
-        assertEquals(expected, role.hasPermission(permission));
+        assertThat(role.permissions()).containsExactlyInAnyOrderElementsOf(ProjectPermissionMatrix.expectedPermissions(role));
+    }
+
+    @ParameterizedTest(name = "{0} / {1} / allowed={2}")
+    @MethodSource("com.company.assurance.dbops.project.authorization.ProjectPermissionMatrix#permissionCases")
+    void hasPermission_matchesApprovedContract(ProjectRole role,
+                                               ProjectPermission permission,
+                                               boolean expected) {
+
+        assertThat(role.hasPermission(permission)).isEqualTo(expected);
     }
 
     @ParameterizedTest
-    @CsvSource(value = {"PROJECT_ADMIN, NULL", "DBA, NULL", "OPERATOR, NULL", "VIEWER, NULL"}, nullValues = "NULL")
-    void rejectsNullPermission(ProjectRole role,
-                               ProjectPermission permission) {
+    @EnumSource(ProjectRole.class)
+    void hasPermission_nullPermission_returnsFalse(ProjectRole role) {
 
-        assertFalse(role.hasPermission(permission));
+        assertThat(role.hasPermission(null)).isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(ProjectRole.class)
+    void permissions_cannotBeModified(ProjectRole role) {
+
+        assertThatThrownBy(() -> role.permissions()
+                .clear()).isInstanceOf(UnsupportedOperationException.class);
     }
 
     @Test
-    @SuppressWarnings("DataFlowIssue")
-    void permissionsCannotBeModified() {
-        assertThrows(UnsupportedOperationException.class,
-                     () -> ProjectRole.VIEWER.permissions()
-                             .add(ProjectPermission.MEMBER_MANAGE));
+    void roleDefinitions_matchReviewedRoles() {
+
+        assertThat(ProjectRole.values()).containsExactlyInAnyOrder(ProjectRole.PROJECT_ADMIN, ProjectRole.DBA, ProjectRole.OPERATOR, ProjectRole.VIEWER);
     }
 
     @Test
-    void permissionMatrixCoversAllRolesAndPermissions() {
-        assertEquals(4, ProjectRole.values().length);
-        assertEquals(5, ProjectPermission.values().length);
+    void permissionDefinitions_matchReviewedPermissions() {
+
+        assertThat(ProjectPermission.values()).containsExactlyInAnyOrder(ProjectPermission.PROJECT_READ,
+                                                                         ProjectPermission.ENVIRONMENT_MANAGE,
+                                                                         ProjectPermission.DATASOURCE_MANAGE,
+                                                                         ProjectPermission.CONNECTION_TEST,
+                                                                         ProjectPermission.MEMBER_MANAGE);
     }
 }

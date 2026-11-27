@@ -1,7 +1,6 @@
 package com.company.assurance.dbops.project.repository;
 
 import java.sql.Timestamp;
-import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -136,17 +135,15 @@ public class ProjectMemberRepository {
 
     public boolean updateRole(String projectId,
                               String memberId,
-                              ProjectRole role,
-                              Instant createdAt) {
+                              ProjectRole role) {
 
         return jdbcClient.sql("""
                               UPDATE db_project_member
-                              SET role_code = :role, created_at = :createdAt
+                              SET role_code = :role
                               WHERE project_id = :projectId
                                 AND id = :memberId
                               """)
                 .param("role", role.name())
-                .param("createdAt", createdAt)
                 .param("projectId", projectId)
                 .param("memberId", memberId)
                 .update() == 1;

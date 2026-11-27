@@ -158,7 +158,7 @@ class ProjectMemberRepositoryTests {
 
         repository.insert(member);
 
-        assertTrue(repository.updateRole(projectId, member.id(), ProjectRole.DBA, clock.instant()));
+        assertTrue(repository.updateRole(projectId, member.id(), ProjectRole.DBA));
 
         assertEquals(ProjectRole.DBA,
                      repository.findById(projectId, member.id())
@@ -173,7 +173,7 @@ class ProjectMemberRepositoryTests {
 
         repository.insert(member);
 
-        assertFalse(repository.updateRole(projectId, member.id(), ProjectRole.PROJECT_ADMIN, clock.instant()));
+        assertFalse(repository.updateRole(projectId, member.id(), ProjectRole.PROJECT_ADMIN));
 
         assertEquals(member,
                      repository.findById(otherProjectId, member.id())

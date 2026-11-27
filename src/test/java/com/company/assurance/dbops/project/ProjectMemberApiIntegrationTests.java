@@ -243,7 +243,10 @@ public class ProjectMemberApiIntegrationTests {
                            "role": null
                          }
                          """))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").isNotEmpty())
+                .andExpect(jsonPath("$.correlationId").isNotEmpty());
     }
 
     private String createProject() throws Exception {

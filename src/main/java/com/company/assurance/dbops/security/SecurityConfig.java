@@ -2,8 +2,6 @@ package com.company.assurance.dbops.security;
 
 import java.util.Arrays;
 
-import jakarta.servlet.http.HttpServletResponse;
-
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationRunner;
@@ -92,11 +90,11 @@ public class SecurityConfig {
     @Bean
     @Profile("test & !local & !oauth2")
     SecurityFilterChain testSecurityFilterChain(HttpSecurity http) {
+
         http.csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .exceptionHandling(ex -> ex.authenticationEntryPoint((request,
-                                                                      response,
-                                                                      exception) -> response.sendError(HttpServletResponse.SC_UNAUTHORIZED)))
+                .exceptionHandling(ex -> ex.authenticationEntryPoint(authenticationEntryPoint)
+                        .accessDeniedHandler(accessDeniedHandler))
                 .authorizeHttpRequests(auth -> auth.requestMatchers(HttpMethod.POST, "/api/v1/projects")
                         .hasAuthority("PROJECT_CREATE")
                         .anyRequest()

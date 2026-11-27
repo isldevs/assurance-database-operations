@@ -38,6 +38,7 @@ accessors-smart = { module = "net.minidev:accessors-smart", version.ref = "json-
 json = { module = "org.json:json", version.ref = "json" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 h2 = { module = "com.h2database:h2" }
+spring-boot-webmvc-test = { module = "org.springframework.boot:spring-boot-starter-webmvc-test" }
 
 [plugins]
 spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }

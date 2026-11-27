@@ -57,6 +57,8 @@ public class ProjectMemberServiceImpl implements ProjectMemberService {
 
         memberRepository.lockProject(projectId);
 
+        authorizationService.requirePermission(projectId, ProjectPermission.MEMBER_MANAGE);
+
         String targetUserId = request.userId()
                 .strip();
 
@@ -116,7 +118,7 @@ public class ProjectMemberServiceImpl implements ProjectMemberService {
             requireAnotherActiveAdministrator(projectId);
         }
 
-        memberRepository.updateRole(projectId, member.id(), newRole, clock.instant());
+        memberRepository.updateRole(projectId, member.id(), newRole);
 
         return toResponse(new ProjectMember(member.id(),
                                             member.projectId(),

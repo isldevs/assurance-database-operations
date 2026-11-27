@@ -9,6 +9,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -166,6 +167,20 @@ public class GlobalExceptionHandler {
 
         return ResponseEntity.badRequest()
                 .body(ApiResponse.fail(error, correlationId(request)));
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMessageNotReadable(HttpMessageNotReadableException ex,
+                                                                      HttpServletRequest request) {
+
+        String correlationId = correlationId(request);
+
+        log.debug("Invalid request body: correlationId={}", correlationId);
+
+        ApiError error = ApiError.of("INVALID_REQUEST_BODY", "Request body is malformed or contains invalid values.");
+
+        return ResponseEntity.badRequest()
+                .body(ApiResponse.fail(error, correlationId));
     }
 
     @ExceptionHandler(Exception.class)

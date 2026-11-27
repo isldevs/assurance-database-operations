@@ -61,6 +61,7 @@ dependencies {
     }
     testImplementation libs.json
     testImplementation libs.spring.security.test
+    testImplementation libs.spring.boot.webmvc.test
     // Let Boot's BOM align JUnit with the Spring Test version.
     testRuntimeOnly libs.junit.platform.launcher
     // In-memory metadata DB for unit/context tests. Local/prod use Docker or managed Postgres.
