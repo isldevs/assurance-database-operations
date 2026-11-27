@@ -180,6 +180,7 @@ public class ProjectMemberRepository {
                 .single();
     }
 
+    // pessimistic locking
     public void lockProject(String projectId) {
         jdbcClient.sql("""
                        SELECT id
