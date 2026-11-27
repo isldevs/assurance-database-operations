@@ -1,0 +1,186 @@
+package com.company.assurance.dbops.security;
+
+import java.util.stream.Stream;
+
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.boot.Banner;
+import org.springframework.boot.WebApplicationType;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.tomcat.servlet.TomcatServletWebServerFactory;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.web.servlet.config.annotation.EnableWebMvc;
+
+import com.company.assurance.dbops.security.oauth2.OAuth2AuthenticationEntryPoint;
+
+import tools.jackson.databind.ObjectMapper;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.mockito.Mockito.mock;
+
+class SecurityProfileStartupIntegrationTests {
+
+    private static final String LOCAL_CHAIN = "localSecurityFilterChain";
+
+    private static final String TEST_CHAIN = "testSecurityFilterChain";
+
+    private static final String OAUTH2_CHAIN = "oauth2SecurityFilterChain";
+
+    private static final String DENY_ALL_CHAIN = "denyAllSecurityFilterChain";
+
+    private static final String CONFLICTING_PROFILES_MESSAGE = "Conflicting security profiles";
+
+    // ==================================================
+    // Conflicting security profiles
+    // ==================================================
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("conflictingSecurityProfiles")
+    void rejectsStartupWhenSecurityProfilesConflict(String scenario,
+                                                    String[] profiles) {
+
+        Throwable failure = catchThrowable(() -> {
+            try (var context = startApplication(profiles)) {
+
+                // Unexpected successful startup.
+                // Close the context before asserting the failure.
+            }
+        });
+
+        assertThat(failure).as("Application startup must fail for scenario: %s", scenario)
+                .isNotNull();
+
+        Throwable rootCause = rootCause(failure);
+
+        assertThat(rootCause).isInstanceOf(IllegalStateException.class)
+                .hasMessage(CONFLICTING_PROFILES_MESSAGE);
+    }
+
+    static Stream<Arguments> conflictingSecurityProfiles() {
+
+        return Stream.of(Arguments.of("SR01 - Local and test", new String[]{"local", "test"}),
+                         Arguments.of("SR02 - Local and OAuth2", new String[]{"local", "oauth2"}),
+                         Arguments.of("SR03 - Test and OAuth2", new String[]{"test", "oauth2"}),
+                         Arguments.of("SR04 - All security profiles", new String[]{"local", "test", "oauth2"}));
+    }
+
+    // ==================================================
+    // Valid security profile combinations
+    // ==================================================
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("validSecurityProfiles")
+    void startsApplicationWithExpectedSecurityProfile(String scenario,
+                                                      String[] profiles,
+                                                      String expectedChain) {
+
+        try (var context = startApplication(profiles)) {
+
+            assertThat(context.isActive()).as("Application context must be active: %s", scenario)
+                    .isTrue();
+
+            assertThat(context.getEnvironment()
+                    .getActiveProfiles()).containsExactlyInAnyOrder(profiles);
+
+            assertThat(context.getBeansOfType(SecurityFilterChain.class)).containsOnlyKeys(expectedChain);
+
+            boolean localAuthenticationEnabled = LOCAL_CHAIN.equals(expectedChain);
+
+            assertThat(context.containsBean("localUserDetailsService")).isEqualTo(localAuthenticationEnabled);
+
+            assertThat(context.containsBean("localPasswordEncoder")).isEqualTo(localAuthenticationEnabled);
+        }
+    }
+
+    static Stream<Arguments> validSecurityProfiles() {
+
+        return Stream.of(Arguments.of("SR05 - No security profile", new String[]{}, DENY_ALL_CHAIN),
+                         Arguments.of("SR06 - Local only", new String[]{"local"}, LOCAL_CHAIN),
+                         Arguments.of("SR07 - Test only", new String[]{"test"}, TEST_CHAIN),
+                         Arguments.of("SR08 - OAuth2 only", new String[]{"oauth2"}, OAUTH2_CHAIN),
+                         Arguments.of("SR09 - Auxiliary profile only", new String[]{"oauth2-test"}, DENY_ALL_CHAIN),
+                         Arguments.of("SR10 - OAuth2 with auxiliary profile", new String[]{"oauth2", "oauth2-test"}, OAUTH2_CHAIN),
+                         Arguments.of("SR11 - Unknown deployment profile", new String[]{"production"}, DENY_ALL_CHAIN));
+    }
+
+    // ==================================================
+    // Application startup support
+    // ==================================================
+
+    private static ConfigurableApplicationContext startApplication(String... profiles) {
+
+        return new SpringApplicationBuilder(StartupTestConfiguration.class).web(WebApplicationType.SERVLET)
+                .bannerMode(Banner.Mode.OFF)
+                .logStartupInfo(false)
+                .registerShutdownHook(false)
+                .run("--spring.profiles.active=" + String.join(",", profiles),
+                     "--spring.profiles.default=default",
+                     "--spring.config.location=" + "optional:classpath:/security-startup-test/",
+                     "--server.port=0",
+                     "--server.address=127.0.0.1",
+                     "--dbops.security.local.username=profile-test-user",
+                     "--dbops.security.local.password=test-only-password");
+    }
+
+    private static Throwable rootCause(Throwable throwable) {
+
+        Throwable current = throwable;
+
+        while (current.getCause() != null && current.getCause() != current) {
+
+            current = current.getCause();
+        }
+
+        return current;
+    }
+
+    // ==================================================
+    // Isolated Spring Boot application
+    // ==================================================
+
+    @TestConfiguration(proxyBeanMethods = false)
+    @EnableWebMvc
+    @EnableWebSecurity
+    @Import({SecurityConfig.class, CustomAuthenticationEntryPoint.class, CustomAccessDeniedHandler.class, CustomSpringSecurityErrorResponse.class, OAuth2AuthenticationEntryPoint.class})
+    static class StartupTestConfiguration {
+
+        @Bean
+        TomcatServletWebServerFactory servletWebServerFactory() {
+
+            var factory = new TomcatServletWebServerFactory();
+
+            factory.setPort(0);
+
+            factory.setAddress(java.net.InetAddress.getLoopbackAddress());
+
+            return factory;
+        }
+
+        @Bean
+        ObjectMapper objectMapper() {
+
+            return new ObjectMapper();
+        }
+
+        @Bean
+        JwtDecoder jwtDecoder() {
+
+            return mock(JwtDecoder.class);
+        }
+
+        @Bean
+        JwtAuthenticationConverter jwtAuthenticationConverter() {
+
+            return new JwtAuthenticationConverter();
+        }
+    }
+}
