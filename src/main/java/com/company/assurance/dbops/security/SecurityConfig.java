@@ -1,14 +1,10 @@
 package com.company.assurance.dbops.security;
 
-import java.util.Arrays;
-
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
-import org.springframework.core.env.Environment;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -34,19 +30,6 @@ public class SecurityConfig {
                           CustomAccessDeniedHandler accessDeniedHandler) {
         this.authenticationEntryPoint = authenticationEntryPoint;
         this.accessDeniedHandler = accessDeniedHandler;
-    }
-
-    @Bean
-    ApplicationRunner securityProfileGuard(Environment environment) {
-        return args -> {
-            long activeSecurityProfiles = Arrays.stream(environment.getActiveProfiles())
-                    .filter(profile -> profile.equals("local") || profile.equals("test") || profile.equals("oauth2"))
-                    .count();
-
-            if (activeSecurityProfiles > 1) {
-                throw new IllegalStateException("Conflicting security profiles");
-            }
-        };
     }
 
     @Bean

@@ -1,7 +1,11 @@
 package com.company.assurance.dbops.security;
 
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -27,7 +31,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.Mockito.mock;
 
-class SecurityProfileStartupIntegrationTests {
+@Execution(ExecutionMode.SAME_THREAD)
+public class SecurityProfileStartupIntegrationTests {
+
+    private static final AtomicInteger INFRASTRUCTURE_INITIALIZATIONS = new AtomicInteger();
 
     private static final String LOCAL_CHAIN = "localSecurityFilterChain";
 
@@ -48,21 +55,107 @@ class SecurityProfileStartupIntegrationTests {
     void rejectsStartupWhenSecurityProfilesConflict(String scenario,
                                                     String[] profiles) {
 
+        INFRASTRUCTURE_INITIALIZATIONS.set(0);
+
         Throwable failure = catchThrowable(() -> {
             try (var context = startApplication(profiles)) {
-
                 // Unexpected successful startup.
-                // Close the context before asserting the failure.
             }
         });
 
-        assertThat(failure).as("Application startup must fail for scenario: %s", scenario)
+        assertThat(failure).as("Application startup must fail: %s", scenario)
                 .isNotNull();
 
-        Throwable rootCause = rootCause(failure);
-
-        assertThat(rootCause).isInstanceOf(IllegalStateException.class)
+        assertThat(rootCause(failure)).isInstanceOf(IllegalStateException.class)
                 .hasMessage(CONFLICTING_PROFILES_MESSAGE);
+
+        assertThat(INFRASTRUCTURE_INITIALIZATIONS.get()).as("Web server factory must not be initialized")
+                .isZero();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("conflictingDefaultProfiles")
+    void rejectsConflictingDefaultProfilesBeforeInfrastructureInitialization(String scenario,
+                                                                             String[] defaultProfiles) {
+
+        INFRASTRUCTURE_INITIALIZATIONS.set(0);
+
+        Throwable failure = catchThrowable(() -> {
+            try (var context = startApplicationWithDefaults(new String[]{}, defaultProfiles)) {
+
+                // Unexpected successful startup.
+            }
+        });
+
+        assertThat(failure).as("Conflicting default profiles must reject startup: %s", scenario)
+                .isNotNull();
+
+        assertThat(rootCause(failure)).isInstanceOf(IllegalStateException.class)
+                .hasMessage(CONFLICTING_PROFILES_MESSAGE);
+
+        assertThat(INFRASTRUCTURE_INITIALIZATIONS.get()).isZero();
+    }
+
+    static Stream<Arguments> conflictingDefaultProfiles() {
+
+        return Stream.of(Arguments.of("DP01 - Default local and test", new String[]{"local", "test"}),
+                         Arguments.of("DP02 - Default local and OAuth2", new String[]{"local", "oauth2"}),
+                         Arguments.of("DP03 - Default test and OAuth2", new String[]{"test", "oauth2"}),
+                         Arguments.of("DP04 - All default security profiles", new String[]{"local", "test", "oauth2"}));
+    }
+
+    @Test
+    void activeSecurityProfileOverridesConflictingDefaultProfiles() {
+
+        try (var context = startApplicationWithDefaults(new String[]{"oauth2"}, new String[]{"local", "test"})) {
+
+            assertThat(context.isActive()).isTrue();
+
+            assertThat(context.getBeansOfType(SecurityFilterChain.class)).containsOnlyKeys(OAUTH2_CHAIN);
+
+            assertThat(context.containsBean("localUserDetailsService")).isFalse();
+
+            assertThat(context.containsBean("localPasswordEncoder")).isFalse();
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("validDefaultProfiles")
+    void startsApplicationWithValidDefaultSecurityProfile(String scenario,
+                                                          String[] defaultProfiles,
+                                                          String expectedChain) {
+
+        try (var context = startApplicationWithDefaults(new String[]{}, defaultProfiles)) {
+
+            assertThat(context.isActive()).as("Application must start: %s", scenario)
+                    .isTrue();
+
+            assertThat(context.getEnvironment()
+                    .getActiveProfiles()).isEmpty();
+
+            assertThat(context.getBeansOfType(SecurityFilterChain.class)).containsOnlyKeys(expectedChain);
+        }
+    }
+
+    static Stream<Arguments> validDefaultProfiles() {
+
+        return Stream.of(Arguments.of("VD01 - Default local", new String[]{"local"}, LOCAL_CHAIN),
+                         Arguments.of("VD02 - Default test", new String[]{"test"}, TEST_CHAIN),
+                         Arguments.of("VD03 - Default OAuth2", new String[]{"oauth2"}, OAUTH2_CHAIN),
+                         Arguments.of("VD04 - Default auxiliary profile", new String[]{"oauth2-test"}, DENY_ALL_CHAIN));
+    }
+
+    @Test
+    void initializesInfrastructureWhenSecurityProfilesAreValid() {
+
+        INFRASTRUCTURE_INITIALIZATIONS.set(0);
+
+        try (var context = startApplication("local")) {
+
+            assertThat(context.isActive()).isTrue();
+
+            assertThat(INFRASTRUCTURE_INITIALIZATIONS.get()).isEqualTo(1);
+        }
     }
 
     static Stream<Arguments> conflictingSecurityProfiles() {
@@ -118,12 +211,18 @@ class SecurityProfileStartupIntegrationTests {
 
     private static ConfigurableApplicationContext startApplication(String... profiles) {
 
+        return startApplicationWithDefaults(profiles, new String[]{"default"});
+    }
+
+    private static ConfigurableApplicationContext startApplicationWithDefaults(String[] activeProfiles,
+                                                                               String[] defaultProfiles) {
+
         return new SpringApplicationBuilder(StartupTestConfiguration.class).web(WebApplicationType.SERVLET)
                 .bannerMode(Banner.Mode.OFF)
                 .logStartupInfo(false)
                 .registerShutdownHook(false)
-                .run("--spring.profiles.active=" + String.join(",", profiles),
-                     "--spring.profiles.default=default",
+                .run("--spring.profiles.active=" + String.join(",", activeProfiles),
+                     "--spring.profiles.default=" + String.join(",", defaultProfiles),
                      "--spring.config.location=" + "optional:classpath:/security-startup-test/",
                      "--server.port=0",
                      "--server.address=127.0.0.1",
@@ -156,10 +255,11 @@ class SecurityProfileStartupIntegrationTests {
         @Bean
         TomcatServletWebServerFactory servletWebServerFactory() {
 
+            INFRASTRUCTURE_INITIALIZATIONS.incrementAndGet();
+
             var factory = new TomcatServletWebServerFactory();
 
             factory.setPort(0);
-
             factory.setAddress(java.net.InetAddress.getLoopbackAddress());
 
             return factory;

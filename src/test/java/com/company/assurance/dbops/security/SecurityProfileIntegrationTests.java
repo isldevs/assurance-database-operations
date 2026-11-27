@@ -7,8 +7,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.springframework.boot.ApplicationRunner;
-import org.springframework.boot.DefaultApplicationArguments;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
@@ -387,6 +385,11 @@ public class SecurityProfileIntegrationTests {
                     .setActiveProfiles(profiles);
 
             context.getEnvironment()
+                    .setActiveProfiles(profiles);
+            context.getEnvironment()
+                    .setDefaultProfiles("default");
+
+            context.getEnvironment()
                     .getPropertySources()
                     .addFirst(new MapPropertySource("security-profile-test-properties",
                                                     Map.of("dbops.security.local.username", LOCAL_USERNAME, "dbops.security.local.password", LOCAL_PASSWORD)));
@@ -413,10 +416,9 @@ public class SecurityProfileIntegrationTests {
                 .build();
     }
 
-    private static void executeProfileGuard(AnnotationConfigWebApplicationContext context) throws Exception {
+    private static void executeProfileGuard(AnnotationConfigWebApplicationContext context) {
 
-        context.getBean("securityProfileGuard", ApplicationRunner.class)
-                .run(new DefaultApplicationArguments(new String[0]));
+        SecurityProfileValidator.validate(context.getEnvironment());
     }
 
     private static boolean hasFilter(AnnotationConfigWebApplicationContext context,
