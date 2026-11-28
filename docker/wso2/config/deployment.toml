@@ -1,4 +1,4 @@
-# Overlay applied to the exact pinned image's vendor configuration by bootstrap.ps1.
+# Build-time overlay merged into the pinned vendor configuration.
 [server]
 hostname = "localhost"
 base_path = "https://localhost:9443"
@@ -13,18 +13,18 @@ type = "database_unique_id"
 
 [database.identity_db]
 type = "postgre"
-url = "jdbc:postgresql://wso2-postgres:5432/wso2_identity"
+url = "$env{WSO2_IDENTITY_DB_URL}"
 username = "$env{WSO2_IDENTITY_DB_USERNAME}"
 password = "$env{WSO2_IDENTITY_DB_PASSWORD}"
 
 [database.shared_db]
 type = "postgre"
-url = "jdbc:postgresql://wso2-postgres:5432/wso2_shared"
+url = "$env{WSO2_SHARED_DB_URL}"
 username = "$env{WSO2_SHARED_DB_USERNAME}"
 password = "$env{WSO2_SHARED_DB_PASSWORD}"
 
 [datasource.AgentIdentity]
-url = "jdbc:postgresql://wso2-postgres:5432/wso2_agent"
+url = "$env{WSO2_AGENT_DB_URL}"
 username = "$env{WSO2_AGENT_DB_USERNAME}"
 password = "$env{WSO2_AGENT_DB_PASSWORD}"
 driver = "org.postgresql.Driver"
