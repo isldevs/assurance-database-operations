@@ -161,6 +161,13 @@ services:
         bind:
           create_host_path: false
 
+      - type: bind
+        source: ./docker/wso2/database/migrations
+        target: /opt/wso2/database/migrations
+        read_only: true
+        bind:
+          create_host_path: false
+
     networks:
       - iam-backend
 
