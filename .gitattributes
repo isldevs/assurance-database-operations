@@ -21,3 +21,8 @@
 # Preserve original bytes and ASCII-armored formatting.
 /docker/wso2/keys/pgjdbc-release-key.asc -text -whitespace
 /docker/wso2/drivers/*.jar.asc -text -whitespace
+
+# Linux container configuration build inputs
+/docker/wso2/config/*.toml text eol=lf
+/docker/wso2/config/*.awk text eol=lf
+/docker/wso2/Dockerfile text eol=lf
