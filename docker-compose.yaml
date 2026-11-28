@@ -89,9 +89,6 @@ services:
     container_name: dbops-wso2-postgres
     restart: "no"
 
-    profiles:
-      - iam
-
     environment:
       POSTGRES_DB: postgres
       POSTGRES_USER: ${WSO2_DB_ADMIN_USERNAME:?Set WSO2_DB_ADMIN_USERNAME in .env}
@@ -240,9 +237,6 @@ services:
     container_name: dbops-wso2
     restart: "no"
 
-    profiles:
-      - iam
-
     depends_on:
       wso2-postgres:
         condition: service_healthy
@@ -250,6 +244,10 @@ services:
     environment:
       WSO2_ADMIN_USERNAME: ${WSO2_ADMIN_USERNAME:?Set WSO2_ADMIN_USERNAME in .env}
       WSO2_ADMIN_PASSWORD: ${WSO2_ADMIN_PASSWORD:?Set WSO2_ADMIN_PASSWORD in .env}
+
+      WSO2_IDENTITY_DB_URL: jdbc:postgresql://wso2-postgres:5432/${WSO2_IDENTITY_DB_NAME:?Set WSO2_IDENTITY_DB_NAME in .env}
+      WSO2_SHARED_DB_URL: jdbc:postgresql://wso2-postgres:5432/${WSO2_SHARED_DB_NAME:?Set WSO2_SHARED_DB_NAME in .env}
+      WSO2_AGENT_DB_URL: jdbc:postgresql://wso2-postgres:5432/${WSO2_AGENT_DB_NAME:?Set WSO2_AGENT_DB_NAME in .env}
 
       WSO2_IDENTITY_DB_NAME: ${WSO2_IDENTITY_DB_NAME:?Set WSO2_IDENTITY_DB_NAME in .env}
       WSO2_IDENTITY_DB_USERNAME: ${WSO2_IDENTITY_DB_USERNAME:?Set WSO2_IDENTITY_DB_USERNAME in .env}
@@ -262,14 +260,6 @@ services:
       WSO2_AGENT_DB_NAME: ${WSO2_AGENT_DB_NAME:?Set WSO2_AGENT_DB_NAME in .env}
       WSO2_AGENT_DB_USERNAME: ${WSO2_AGENT_DB_USERNAME:?Set WSO2_AGENT_DB_USERNAME in .env}
       WSO2_AGENT_DB_PASSWORD: ${WSO2_AGENT_DB_PASSWORD:?Set WSO2_AGENT_DB_PASSWORD in .env}
-
-    volumes:
-      - type: bind
-        source: ./docker/wso2/.local/deployment.toml
-        target: /home/wso2carbon/wso2is-7.3.0/repository/conf/deployment.toml
-        read_only: true
-        bind:
-          create_host_path: false
 
     ports:
       - "127.0.0.1:9443:9443"
