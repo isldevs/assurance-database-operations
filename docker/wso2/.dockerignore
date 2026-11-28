@@ -11,3 +11,9 @@
 drivers/*
 !drivers/postgresql-42.7.15.jar
 !drivers/postgresql-42.7.15.jar.sha256
+
+# Allow only the non-secret configuration build inputs.
+!config/
+config/*
+!config/deployment.toml
+!config/merge-deployment.awk
