@@ -51,3 +51,8 @@ application-secrets.yaml
 
 # Generated Tomcat directories
 /catalina.base_IS_UNDEFINED/
+
+/docker/wso2/drivers/*.jar
+# Temporary artifact downloads
+/docker/wso2/drivers/*.download
+/docker/wso2/keys/*.download

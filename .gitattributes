@@ -1,3 +1,23 @@
+
+# Gradle wrapper
 /gradlew text eol=lf
 *.bat text eol=crlf
 *.jar binary
+
+# Repository configuration
+/.gitattributes text eol=lf
+/.editorconfig text eol=lf
+/.gitignore text eol=lf
+
+# WSO2 shell scripts and checksum manifests
+/docker/wso2/**/*.sh text eol=lf
+/docker/wso2/**/*.sha256 text eol=lf
+
+# WSO2 vendor-provided SQL schemas
+# Preserve original bytes and vendor formatting.
+/docker/wso2/database/schemas/*.sql -text -whitespace
+
+# pgJDBC cryptographic verification artifacts
+# Preserve original bytes and ASCII-armored formatting.
+/docker/wso2/keys/pgjdbc-release-key.asc -text -whitespace
+/docker/wso2/drivers/*.jar.asc -text -whitespace

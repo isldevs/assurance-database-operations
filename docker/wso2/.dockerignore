@@ -1,0 +1,13 @@
+
+# Deny all files by default.
+**
+
+# Allow Docker build definitions.
+!Dockerfile
+!.dockerignore
+
+# Allow only the verified JDBC build artifacts.
+!drivers/
+drivers/*
+!drivers/postgresql-42.7.15.jar
+!drivers/postgresql-42.7.15.jar.sha256

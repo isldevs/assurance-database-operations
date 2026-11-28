@@ -4,15 +4,19 @@ services:
     container_name: dbops-vault
     restart: unless-stopped
     command: server
+
     environment:
       VAULT_ADDR: http://127.0.0.1:8200
+
     volumes:
       - vault-data:/vault/file
       - ./docker/vault/vault.hcl:/vault/config/vault.hcl:ro
+
     ports:
       - "127.0.0.1:8200:8200"
+
     healthcheck:
-      test: [ "CMD-SHELL", "vault status" ]
+      test: ["CMD-SHELL", "vault status"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -22,6 +26,7 @@ services:
     build:
       context: ./docker/postgres
       dockerfile: Dockerfile
+
     image: postgres:17
     container_name: postgres
     restart: unless-stopped
@@ -32,7 +37,7 @@ services:
       POSTGRES_PASSWORD: ${METADATA_DB_PASSWORD:?Set METADATA_DB_PASSWORD in .env}
 
     ports:
-      # Loopback only — mirrors private networking in production.
+      # Loopback-only access for local development.
       - "127.0.0.1:5433:5432"
 
     volumes:
@@ -44,12 +49,14 @@ services:
       timeout: 3s
       retries: 10
       start_period: 10s
+
     stop_grace_period: 1m
 
   oracle:
     build:
       context: ./docker/oracle
       dockerfile: Dockerfile
+
     image: oracle:free
     container_name: oracle
     restart: unless-stopped
@@ -74,7 +81,137 @@ services:
       retries: 10
       start_period: 300s
 
+
+  wso2-postgres:
+    image: docker.io/library/postgres@sha256:e711be2c7ff64c9eb8883fc87571621be6caa2f943d825a49e5d20ac5b0221d7
+    platform: linux/amd64
+    pull_policy: never
+    container_name: dbops-wso2-postgres
+    restart: "no"
+
+    profiles:
+      - iam
+
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: ${WSO2_DB_ADMIN_USERNAME:?Set WSO2_DB_ADMIN_USERNAME in .env}
+      POSTGRES_PASSWORD: ${WSO2_DB_ADMIN_PASSWORD:?Set WSO2_DB_ADMIN_PASSWORD in .env}
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256"
+
+      WSO2_IDENTITY_DB_NAME: ${WSO2_IDENTITY_DB_NAME:?Set WSO2_IDENTITY_DB_NAME in .env}
+      WSO2_IDENTITY_DB_USERNAME: ${WSO2_IDENTITY_DB_USERNAME:?Set WSO2_IDENTITY_DB_USERNAME in .env}
+      WSO2_IDENTITY_DB_PASSWORD: ${WSO2_IDENTITY_DB_PASSWORD:?Set WSO2_IDENTITY_DB_PASSWORD in .env}
+
+      WSO2_SHARED_DB_NAME: ${WSO2_SHARED_DB_NAME:?Set WSO2_SHARED_DB_NAME in .env}
+      WSO2_SHARED_DB_USERNAME: ${WSO2_SHARED_DB_USERNAME:?Set WSO2_SHARED_DB_USERNAME in .env}
+      WSO2_SHARED_DB_PASSWORD: ${WSO2_SHARED_DB_PASSWORD:?Set WSO2_SHARED_DB_PASSWORD in .env}
+
+    command:
+      - postgres
+      - -c
+      - max_connections=50
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=768MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - password_encryption=scram-sha-256
+      - -c
+      - log_connections=on
+      - -c
+      - log_disconnections=on
+      - -c
+      - log_statement=none
+      - -c
+      - log_timezone=UTC
+      - -c
+      - timezone=UTC
+
+
+    volumes:
+      - type: volume
+        source: wso2-postgres-data
+        target: /var/lib/postgresql/data
+
+      - type: bind
+        source: ./docker/wso2/database/bootstrap/00-initialize-wso2.sh
+        target: /docker-entrypoint-initdb.d/00-initialize-wso2.sh
+        read_only: true
+        bind:
+          create_host_path: false
+
+      - type: bind
+        source: ./docker/wso2/database/init
+        target: /opt/wso2/database/init
+        read_only: true
+        bind:
+          create_host_path: false
+
+      - type: bind
+        source: ./docker/wso2/database/schemas
+        target: /opt/wso2/database/schemas
+        read_only: true
+        bind:
+          create_host_path: false
+
+    networks:
+      - iam-backend
+
+    security_opt:
+      - no-new-privileges:true
+
+    mem_limit: 1g
+    cpus: 2.0
+    shm_size: 256m
+    pids_limit: 256
+
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          test -f "$$PGDATA/.wso2-initialized" &&
+          grep -qx 'WSO2_IS_7.3.0' "$$PGDATA/.wso2-initialized" &&
+          identity_result=$$(PGCONNECT_TIMEOUT=3
+          PGPASSWORD="$$WSO2_IDENTITY_DB_PASSWORD"
+          psql -X
+          -h 127.0.0.1
+          -p 5432
+          -U "$$WSO2_IDENTITY_DB_USERNAME"
+          -d "$$WSO2_IDENTITY_DB_NAME"
+          -w -Atq
+          -v ON_ERROR_STOP=1
+          -c 'SELECT 1') &&
+          test "$$identity_result" = '1' &&
+          shared_result=$$(PGCONNECT_TIMEOUT=3
+          PGPASSWORD="$$WSO2_SHARED_DB_PASSWORD"
+          psql -X
+          -h 127.0.0.1
+          -p 5432
+          -U "$$WSO2_SHARED_DB_USERNAME"
+          -d "$$WSO2_SHARED_DB_NAME"
+          -w -Atq
+          -v ON_ERROR_STOP=1
+          -c 'SELECT 1') &&
+          test "$$shared_result" = '1'
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 120s
+
+    stop_grace_period: 1m
+
+networks:
+  iam-backend:
+    driver: bridge
+    internal: true
+
 volumes:
   postgres-data:
   oracle-data:
   vault-data:
+  wso2-postgres-data:
