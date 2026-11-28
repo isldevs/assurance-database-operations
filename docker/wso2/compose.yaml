@@ -1,0 +1,74 @@
+services:
+  postgres:
+    image: docker.io/library/postgres@sha256:e711be2c7ff64c9eb8883fc87571621be6caa2f943d825a49e5d20ac5b0221d7
+    platform: linux/amd64
+    pull_policy: never
+    restart: "no"
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: dbops_admin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --auth-local=scram-sha-256
+      WSO2_IDENTITY_DB_NAME: wso2_identity
+      WSO2_IDENTITY_DB_USERNAME: wso2_identity_app
+      WSO2_IDENTITY_DB_PASSWORD: ${WSO2_IDENTITY_DB_PASSWORD:?required}
+      WSO2_SHARED_DB_NAME: wso2_shared
+      WSO2_SHARED_DB_USERNAME: wso2_shared_app
+      WSO2_SHARED_DB_PASSWORD: ${WSO2_SHARED_DB_PASSWORD:?required}
+      WSO2_AGENT_DB_NAME: wso2_agent
+      WSO2_AGENT_DB_USERNAME: wso2_agent_app
+      WSO2_AGENT_DB_PASSWORD: ${WSO2_AGENT_DB_PASSWORD:?required}
+    command: [postgres, -c, password_encryption=scram-sha-256, -c, max_connections=50, -c, timezone=UTC]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./database/bootstrap/00-initialize-wso2.sh:/docker-entrypoint-initdb.d/00-initialize-wso2.sh:ro
+      - ./database/init:/opt/wso2/database/init:ro
+      - ./database/schemas:/opt/wso2/database/schemas:ro
+      - ./database/tests:/opt/wso2/database/tests:ro
+    networks: [database]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 1g
+    cpus: 2
+    shm_size: 256m
+    pids_limit: 256
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -q && printf "WSO2_IS_7.3.0_SCHEMA_V2\n" | cmp -s - "$$PGDATA/.wso2-initialized"']
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+  identity:
+    image: dbops-wso2-poc:7.3.0
+    platform: linux/amd64
+    build:
+      context: .
+      network: none
+    pull_policy: never
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      WSO2_ADMIN_USERNAME: dbops-admin
+      WSO2_ADMIN_PASSWORD: ${WSO2_ADMIN_PASSWORD:?required}
+      WSO2_IDENTITY_DB_USERNAME: wso2_identity_app
+      WSO2_IDENTITY_DB_PASSWORD: ${WSO2_IDENTITY_DB_PASSWORD:?required}
+      WSO2_SHARED_DB_USERNAME: wso2_shared_app
+      WSO2_SHARED_DB_PASSWORD: ${WSO2_SHARED_DB_PASSWORD:?required}
+      WSO2_AGENT_DB_USERNAME: wso2_agent_app
+      WSO2_AGENT_DB_PASSWORD: ${WSO2_AGENT_DB_PASSWORD:?required}
+    volumes:
+      - ./.local/deployment.toml:/home/wso2carbon/wso2is-7.3.0/repository/conf/deployment.toml:ro
+    ports:
+      - "127.0.0.1:9443:9443"
+    networks: [database, frontend]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 4g
+    cpus: 3
+    pids_limit: 1024
+networks:
+  database:
+    internal: true
+  frontend: {}
+volumes:
+  pgdata: {}

@@ -106,6 +106,10 @@ services:
       WSO2_SHARED_DB_USERNAME: ${WSO2_SHARED_DB_USERNAME:?Set WSO2_SHARED_DB_USERNAME in .env}
       WSO2_SHARED_DB_PASSWORD: ${WSO2_SHARED_DB_PASSWORD:?Set WSO2_SHARED_DB_PASSWORD in .env}
 
+      WSO2_AGENT_DB_NAME: ${WSO2_AGENT_DB_NAME:?Set WSO2_AGENT_DB_NAME in .env}
+      WSO2_AGENT_DB_USERNAME: ${WSO2_AGENT_DB_USERNAME:?Set WSO2_AGENT_DB_USERNAME in .env}
+      WSO2_AGENT_DB_PASSWORD: ${WSO2_AGENT_DB_PASSWORD:?Set WSO2_AGENT_DB_PASSWORD in .env}
+
     command:
       - postgres
       - -c
@@ -130,7 +134,6 @@ services:
       - log_timezone=UTC
       - -c
       - timezone=UTC
-
 
     volumes:
       - type: volume
@@ -169,14 +172,14 @@ services:
     shm_size: 256m
     pids_limit: 256
 
-
     healthcheck:
       test:
         - CMD-SHELL
         - >-
           test -f "$$PGDATA/.wso2-initialized" &&
-          grep -qx 'WSO2_IS_7.3.0' "$$PGDATA/.wso2-initialized" &&
+          grep -qx 'WSO2_IS_7.3.0_SCHEMA_V2' "$$PGDATA/.wso2-initialized" &&
           identity_result=$$(PGCONNECT_TIMEOUT=3
+          PGOPTIONS="-c statement_timeout=2000"
           PGPASSWORD="$$WSO2_IDENTITY_DB_PASSWORD"
           psql -X
           -h 127.0.0.1
@@ -188,6 +191,7 @@ services:
           -c 'SELECT 1') &&
           test "$$identity_result" = '1' &&
           shared_result=$$(PGCONNECT_TIMEOUT=3
+          PGOPTIONS="-c statement_timeout=2000"
           PGPASSWORD="$$WSO2_SHARED_DB_PASSWORD"
           psql -X
           -h 127.0.0.1
@@ -197,18 +201,92 @@ services:
           -w -Atq
           -v ON_ERROR_STOP=1
           -c 'SELECT 1') &&
-          test "$$shared_result" = '1'
+          test "$$shared_result" = '1' &&
+          agent_result=$$(PGCONNECT_TIMEOUT=3
+          PGOPTIONS="-c statement_timeout=2000"
+          PGPASSWORD="$$WSO2_AGENT_DB_PASSWORD"
+          psql -X
+          -h 127.0.0.1
+          -p 5432
+          -U "$$WSO2_AGENT_DB_USERNAME"
+          -d "$$WSO2_AGENT_DB_NAME"
+          -w -Atq
+          -v ON_ERROR_STOP=1
+          -c 'SELECT 1') &&
+          test "$$agent_result" = '1'
       interval: 15s
-      timeout: 10s
+      timeout: 20s
       retries: 10
-      start_period: 120s
+      start_period: 180s
 
     stop_grace_period: 1m
+
+  wso2:
+    build:
+      context: ./docker/wso2
+      dockerfile: Dockerfile
+      network: none
+
+    image: dbops-wso2:7.3.0
+    platform: linux/amd64
+    pull_policy: never
+    container_name: dbops-wso2
+    restart: "no"
+
+    profiles:
+      - iam
+
+    depends_on:
+      wso2-postgres:
+        condition: service_healthy
+
+    environment:
+      WSO2_ADMIN_USERNAME: ${WSO2_ADMIN_USERNAME:?Set WSO2_ADMIN_USERNAME in .env}
+      WSO2_ADMIN_PASSWORD: ${WSO2_ADMIN_PASSWORD:?Set WSO2_ADMIN_PASSWORD in .env}
+
+      WSO2_IDENTITY_DB_NAME: ${WSO2_IDENTITY_DB_NAME:?Set WSO2_IDENTITY_DB_NAME in .env}
+      WSO2_IDENTITY_DB_USERNAME: ${WSO2_IDENTITY_DB_USERNAME:?Set WSO2_IDENTITY_DB_USERNAME in .env}
+      WSO2_IDENTITY_DB_PASSWORD: ${WSO2_IDENTITY_DB_PASSWORD:?Set WSO2_IDENTITY_DB_PASSWORD in .env}
+
+      WSO2_SHARED_DB_NAME: ${WSO2_SHARED_DB_NAME:?Set WSO2_SHARED_DB_NAME in .env}
+      WSO2_SHARED_DB_USERNAME: ${WSO2_SHARED_DB_USERNAME:?Set WSO2_SHARED_DB_USERNAME in .env}
+      WSO2_SHARED_DB_PASSWORD: ${WSO2_SHARED_DB_PASSWORD:?Set WSO2_SHARED_DB_PASSWORD in .env}
+
+      WSO2_AGENT_DB_NAME: ${WSO2_AGENT_DB_NAME:?Set WSO2_AGENT_DB_NAME in .env}
+      WSO2_AGENT_DB_USERNAME: ${WSO2_AGENT_DB_USERNAME:?Set WSO2_AGENT_DB_USERNAME in .env}
+      WSO2_AGENT_DB_PASSWORD: ${WSO2_AGENT_DB_PASSWORD:?Set WSO2_AGENT_DB_PASSWORD in .env}
+
+    volumes:
+      - type: bind
+        source: ./docker/wso2/.local/deployment.toml
+        target: /home/wso2carbon/wso2is-7.3.0/repository/conf/deployment.toml
+        read_only: true
+        bind:
+          create_host_path: false
+
+    ports:
+      - "127.0.0.1:9443:9443"
+
+    networks:
+      - iam-backend
+      - iam-frontend
+
+    security_opt:
+      - no-new-privileges:true
+
+    mem_limit: 4g
+    cpus: 3.0
+    pids_limit: 1024
+
+    stop_grace_period: 2m
 
 networks:
   iam-backend:
     driver: bridge
     internal: true
+
+  iam-frontend:
+    driver: bridge
 
 volumes:
   postgres-data:
