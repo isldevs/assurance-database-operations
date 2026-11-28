@@ -34,6 +34,15 @@ RUN --mount=type=bind,source=drivers,target=/tmp/jdbc,readonly \
         "${WSO2_HOME}/repository/components/lib/postgresql-42.7.15.jar"; \
     printf '[OK] PostgreSQL JDBC driver installed successfully\n'
 
+# Merge the overlay into the original vendor configuration at build time.
+# Environment references remain literal; no credentials enter image layers.
+COPY config/deployment.toml config/merge-deployment.awk /tmp/dbops-config/
+RUN set -eu; \
+    config="${WSO2_HOME}/repository/conf/deployment.toml"; \
+    awk -f /tmp/dbops-config/merge-deployment.awk /tmp/dbops-config/deployment.toml "$config" > /tmp/dbops-config/merged.toml; \
+    install -o 802 -g 802 -m 0644 /tmp/dbops-config/merged.toml "$config"; \
+    rm -rf /tmp/dbops-config
+
 # Restore the official WSO2 runtime identity.
 
 USER 802:802
