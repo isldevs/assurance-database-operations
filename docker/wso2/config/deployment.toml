@@ -1,0 +1,30 @@
+# Overlay applied to the exact pinned image's vendor configuration by bootstrap.ps1.
+[server]
+hostname = "localhost"
+base_path = "https://localhost:9443"
+
+[super_admin]
+username = "$env{WSO2_ADMIN_USERNAME}"
+password = "$env{WSO2_ADMIN_PASSWORD}"
+create_admin_account = true
+
+[user_store]
+type = "database_unique_id"
+
+[database.identity_db]
+type = "postgre"
+url = "jdbc:postgresql://wso2-postgres:5432/wso2_identity"
+username = "$env{WSO2_IDENTITY_DB_USERNAME}"
+password = "$env{WSO2_IDENTITY_DB_PASSWORD}"
+
+[database.shared_db]
+type = "postgre"
+url = "jdbc:postgresql://wso2-postgres:5432/wso2_shared"
+username = "$env{WSO2_SHARED_DB_USERNAME}"
+password = "$env{WSO2_SHARED_DB_PASSWORD}"
+
+[datasource.AgentIdentity]
+url = "jdbc:postgresql://wso2-postgres:5432/wso2_agent"
+username = "$env{WSO2_AGENT_DB_USERNAME}"
+password = "$env{WSO2_AGENT_DB_PASSWORD}"
+driver = "org.postgresql.Driver"
