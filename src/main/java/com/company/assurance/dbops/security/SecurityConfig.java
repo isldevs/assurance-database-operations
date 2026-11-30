@@ -1,6 +1,5 @@
 package com.company.assurance.dbops.security;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -25,7 +24,6 @@ public class SecurityConfig {
     private final CustomAuthenticationEntryPoint authenticationEntryPoint;
     private final CustomAccessDeniedHandler accessDeniedHandler;
 
-    @Autowired
     public SecurityConfig(CustomAuthenticationEntryPoint authenticationEntryPoint,
                           CustomAccessDeniedHandler accessDeniedHandler) {
         this.authenticationEntryPoint = authenticationEntryPoint;
@@ -33,10 +31,13 @@ public class SecurityConfig {
     }
 
     @Bean
-    @Profile("local & !test & !oauth2")
+    @Profile(SecurityProfiles.BASIC_AUTH)
     SecurityFilterChain localSecurityFilterChain(HttpSecurity http) {
+
         http.csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .requestCache(AbstractHttpConfigurer::disable)
+                .formLogin(AbstractHttpConfigurer::disable)
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(authenticationEntryPoint)
                         .accessDeniedHandler(accessDeniedHandler))
                 .authorizeHttpRequests(auth -> auth.requestMatchers("/actuator/health", "/actuator/info")
@@ -51,13 +52,13 @@ public class SecurityConfig {
     }
 
     @Bean
-    @Profile("local & !test & !oauth2")
+    @Profile(SecurityProfiles.BASIC_AUTH)
     PasswordEncoder localPasswordEncoder() {
         return new BCryptPasswordEncoder();
     }
 
     @Bean
-    @Profile("local & !test & !oauth2")
+    @Profile(SecurityProfiles.BASIC_AUTH)
     UserDetailsService localUserDetailsService(@Value("${dbops.security.local.username}") String username,
                                                @Value("${dbops.security.local.password}") String password,
                                                PasswordEncoder passwordEncoder) {
@@ -73,11 +74,14 @@ public class SecurityConfig {
     }
 
     @Bean
-    @Profile("test & !local & !oauth2")
+    @Profile(SecurityProfiles.TEST_AUTH)
     SecurityFilterChain testSecurityFilterChain(HttpSecurity http) {
 
         http.csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .requestCache(AbstractHttpConfigurer::disable)
+                .formLogin(AbstractHttpConfigurer::disable)
+                .httpBasic(AbstractHttpConfigurer::disable)
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(authenticationEntryPoint)
                         .accessDeniedHandler(accessDeniedHandler))
                 .authorizeHttpRequests(auth -> auth.requestMatchers(HttpMethod.POST, "/api/v1/projects")
@@ -89,21 +93,22 @@ public class SecurityConfig {
     }
 
     /*
-     * TODO: Validate the target user against the existing service before creating
+     * TODO: Validate the target user against enterprise IAM before creating
      * project membership.
      *
-     * Requirements: - Resolve an immutable user identifier, scoped by issuer. -
-     * Confirm the account exists, is active, and is eligible for access. - Reject
-     * unknown, disabled, or ineligible identities. - Fail closed when service
-     * validation is required but unavailable. - Never log credentials, access
-     * tokens, or sensitive IAM responses.
+     * Requirements:
+     * - Resolve an immutable user identifier, scoped by issuer.
+     * - Confirm the account exists, is active, and is eligible for access.
+     * - Reject unknown, disabled, or ineligible identities.
+     * - Fail closed when required IAM validation is unavailable.
+     * - Never log credentials, access tokens, or sensitive IAM responses.
      *
-     * Target user IDs are not currently verified against enterprise IAM. Production
-     * deployment must not permit unverified membership creation.
+     * Target user IDs are not currently verified against enterprise IAM.
+     * Production deployment must not permit unverified membership creation.
      */
 
     @Bean
-    @Profile("oauth2 & !local & !test")
+    @Profile(SecurityProfiles.JWT_ENABLED)
     SecurityFilterChain oauth2SecurityFilterChain(HttpSecurity http,
                                                   JwtAuthenticationConverter jwtAuthenticationConverter,
                                                   OAuth2AuthenticationEntryPoint oauth2AuthenticationEntryPoint) {
@@ -129,7 +134,7 @@ public class SecurityConfig {
     }
 
     @Bean
-    @Profile({"!local & !test & !oauth2", "local & test", "local & oauth2", "test & oauth2"})
+    @Profile(SecurityProfiles.DENY_ALL)
     SecurityFilterChain denyAllSecurityFilterChain(HttpSecurity http) {
 
         http.csrf(AbstractHttpConfigurer::disable)

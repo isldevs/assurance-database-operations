@@ -314,7 +314,7 @@ Creates:
 ```powershell
 Copy-Item .env.example .env
 docker compose up -d
-.\gradlew.bat bootRun --args="--spring.profiles.active=local"
+.\gradlew.bat bootRun --args="--spring.profiles.active=dev"
 ```
 
 ### Compared to alternatives

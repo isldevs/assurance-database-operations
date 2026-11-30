@@ -133,6 +133,8 @@ public class ProjectMemberServiceImplTests {
 
         when(memberRepository.findByProjectIdAndMemberId(PROJECT_ID, MEMBER_ID)).thenReturn(Optional.of(member));
 
+        when(memberRepository.updateRole(PROJECT_ID, MEMBER_ID, ProjectRole.OPERATOR)).thenReturn(true);
+
         var result = service.updateRole(PROJECT_ID, MEMBER_ID, new ProjectMemberRoleRequest(ProjectRole.OPERATOR));
 
         verify(memberRepository).updateRole(PROJECT_ID, MEMBER_ID, ProjectRole.OPERATOR);
@@ -163,9 +165,12 @@ public class ProjectMemberServiceImplTests {
 
         when(memberRepository.countActiveAdministrators(PROJECT_ID)).thenReturn(2L);
 
+        when(memberRepository.updateRole(PROJECT_ID, MEMBER_ID, ProjectRole.VIEWER)).thenReturn(true);
+
         var result = service.updateRole(PROJECT_ID, MEMBER_ID, new ProjectMemberRoleRequest(ProjectRole.VIEWER));
 
         assertEquals(ProjectRole.VIEWER, result.role());
+        assertTrue(result.enabled());
 
         verify(memberRepository).updateRole(PROJECT_ID, MEMBER_ID, ProjectRole.VIEWER);
     }
@@ -175,6 +180,8 @@ public class ProjectMemberServiceImplTests {
         ProjectMember viewer = member(MEMBER_ID, TARGET_ID, ProjectRole.VIEWER, true);
 
         when(memberRepository.findByProjectIdAndMemberId(PROJECT_ID, MEMBER_ID)).thenReturn(Optional.of(viewer));
+
+        when(memberRepository.updateEnabled(PROJECT_ID, MEMBER_ID, false)).thenReturn(true);
 
         var result = service.updateStatus(PROJECT_ID, MEMBER_ID, new ProjectMemberStatusRequest(false));
 
@@ -188,6 +195,8 @@ public class ProjectMemberServiceImplTests {
         ProjectMember disabled = member(MEMBER_ID, TARGET_ID, ProjectRole.VIEWER, false);
 
         when(memberRepository.findByProjectIdAndMemberId(PROJECT_ID, MEMBER_ID)).thenReturn(Optional.of(disabled));
+
+        when(memberRepository.updateEnabled(PROJECT_ID, MEMBER_ID, true)).thenReturn(true);
 
         var result = service.updateStatus(PROJECT_ID, MEMBER_ID, new ProjectMemberStatusRequest(true));
 
@@ -247,16 +256,52 @@ public class ProjectMemberServiceImplTests {
 
         when(memberRepository.findByProjectIdAndMemberId(PROJECT_ID, MEMBER_ID)).thenReturn(Optional.of(viewer));
 
+        when(memberRepository.updateEnabled(PROJECT_ID, MEMBER_ID, false)).thenReturn(true);
+
         service.updateStatus(PROJECT_ID, MEMBER_ID, new ProjectMemberStatusRequest(false));
 
-        InOrder ordered = inOrder(memberRepository);
+        InOrder ordered = inOrder(authorizationService, memberRepository);
+
+        ordered.verify(authorizationService)
+                .requirePermission(PROJECT_ID, ProjectPermission.MEMBER_MANAGE);
 
         ordered.verify(memberRepository)
                 .lockProject(PROJECT_ID);
+
+        ordered.verify(authorizationService)
+                .requirePermission(PROJECT_ID, ProjectPermission.MEMBER_MANAGE);
+
         ordered.verify(memberRepository)
                 .findByProjectIdAndMemberId(PROJECT_ID, MEMBER_ID);
+
         ordered.verify(memberRepository)
                 .updateEnabled(PROJECT_ID, MEMBER_ID, false);
+    }
+
+    @Test
+    void updateRoleRejectsWhenNoRowUpdated() {
+        ProjectMember member = member(MEMBER_ID, TARGET_ID, ProjectRole.DBA, true);
+
+        when(memberRepository.findByProjectIdAndMemberId(PROJECT_ID, MEMBER_ID)).thenReturn(Optional.of(member));
+
+        when(memberRepository.updateRole(PROJECT_ID, MEMBER_ID, ProjectRole.OPERATOR)).thenReturn(false);
+
+        assertThrows(ProjectMemberNotFoundException.class, () -> service.updateRole(PROJECT_ID, MEMBER_ID, new ProjectMemberRoleRequest(ProjectRole.OPERATOR)));
+
+        verify(memberRepository).updateRole(PROJECT_ID, MEMBER_ID, ProjectRole.OPERATOR);
+    }
+
+    @Test
+    void updateStatusRejectsWhenNoRowUpdated() {
+        ProjectMember viewer = member(MEMBER_ID, TARGET_ID, ProjectRole.VIEWER, true);
+
+        when(memberRepository.findByProjectIdAndMemberId(PROJECT_ID, MEMBER_ID)).thenReturn(Optional.of(viewer));
+
+        when(memberRepository.updateEnabled(PROJECT_ID, MEMBER_ID, false)).thenReturn(false);
+
+        assertThrows(ProjectMemberNotFoundException.class, () -> service.updateStatus(PROJECT_ID, MEMBER_ID, new ProjectMemberStatusRequest(false)));
+
+        verify(memberRepository).updateEnabled(PROJECT_ID, MEMBER_ID, false);
     }
 
     private static ProjectMember member(String memberId,

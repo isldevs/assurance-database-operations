@@ -22,7 +22,7 @@ in Docker Compose.
    $env:VAULT_ADDRESS = "http://127.0.0.1:8200"
    # Use the exact value you set in .env; this is only an example placeholder.
    $env:VAULT_TOKEN = "<your-local-vault-token>"
-   .\gradlew.bat bootRun --args="--spring.profiles.active=local"
+   .\gradlew.bat bootRun --args="--spring.profiles.active=dev"
    ```
    Compose runs Vault with file-backed storage in the `vault-data` Docker volume.
    Initialize and unseal Vault on first use, then configure the database credentials

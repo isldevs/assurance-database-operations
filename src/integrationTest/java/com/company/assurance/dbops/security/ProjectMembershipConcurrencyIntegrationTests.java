@@ -48,7 +48,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ActiveProfiles("test")
 @Import(ProjectMembershipFixtureConfiguration.class)
 @Timeout(value = 90, unit = TimeUnit.SECONDS)
-class ProjectMembershipConcurrencyIntegrationTests extends PostgreSqlIntegrationTestSupport {
+public class ProjectMembershipConcurrencyIntegrationTests extends PostgreSqlIntegrationTestSupport {
 
     private static final Duration WORKER_READY_TIMEOUT = Duration.ofSeconds(5);
     private static final Duration LOCK_WAIT_TIMEOUT = Duration.ofSeconds(5);
@@ -278,7 +278,13 @@ class ProjectMembershipConcurrencyIntegrationTests extends PostgreSqlIntegration
 
         assertThat(inserted.projectId()).isEqualTo(fixture.projectAId());
 
-        assertThat(inserted.role()).isIn(ProjectRole.VIEWER, ProjectRole.DBA);
+        ProjectRole expectedRole = results.getFirst()
+                .outcome() == MutationOutcome.SUCCESS
+                        ? ProjectRole.VIEWER
+                        : ProjectRole.DBA;
+
+        assertThat(inserted.role()).as("Persisted role must match the successful insertion command")
+                .isEqualTo(expectedRole);
 
         assertThat(inserted.enabled()).isTrue();
 
@@ -421,6 +427,92 @@ class ProjectMembershipConcurrencyIntegrationTests extends PostgreSqlIntegration
     }
 
     // =========================================================
+    // C09: Administrator disabling wins over demotion
+    // =========================================================
+
+    @Test
+    void concurrentDisableAndDemote_whenDisableWins_preservesLastAdministrator() {
+
+        prepareSecondAdministrator();
+
+        var first = requireMember(fixture.adminA());
+        var second = requireMember(fixture.viewerA());
+
+        var beforeA = snapshotMemberships(fixture.projectAId());
+        var beforeB = snapshotMemberships(fixture.projectBId());
+
+        var disableCommand = new MutationCommand(first.userId(),
+                                                 () -> memberService.updateStatus(fixture.projectAId(), first.id(), new ProjectMemberStatusRequest(false)));
+
+        var demoteCommand = new MutationCommand(second.userId(),
+                                                () -> memberService.updateRole(fixture.projectAId(),
+                                                                               second.id(),
+                                                                               new ProjectMemberRoleRequest(ProjectRole.DBA)));
+
+        var results = executeOrderedConcurrentMutations(disableCommand, demoteCommand);
+
+        assertThat(results).containsExactly(new MutationResult(first.userId(),
+                                                               MutationOutcome.SUCCESS),
+                                            new MutationResult(second.userId(),
+                                                               MutationOutcome.LAST_ADMINISTRATOR));
+
+        assertLastAdministratorPreserved(results);
+
+        var expected = beforeA.stream()
+                .map(member -> member.id()
+                        .equals(first.id())
+                                ? withEnabled(member, false)
+                                : member)
+                .toList();
+
+        assertMembershipsMatch(fixture.projectAId(), expected);
+        assertMembershipsMatch(fixture.projectBId(), beforeB);
+    }
+
+    // =========================================================
+    // C10: Administrator demotion wins over disabling
+    // =========================================================
+
+    @Test
+    void concurrentDisableAndDemote_whenDemoteWins_preservesLastAdministrator() {
+
+        prepareSecondAdministrator();
+
+        var first = requireMember(fixture.adminA());
+        var second = requireMember(fixture.viewerA());
+
+        var beforeA = snapshotMemberships(fixture.projectAId());
+        var beforeB = snapshotMemberships(fixture.projectBId());
+
+        var disableCommand = new MutationCommand(first.userId(),
+                                                 () -> memberService.updateStatus(fixture.projectAId(), first.id(), new ProjectMemberStatusRequest(false)));
+
+        var demoteCommand = new MutationCommand(second.userId(),
+                                                () -> memberService.updateRole(fixture.projectAId(),
+                                                                               second.id(),
+                                                                               new ProjectMemberRoleRequest(ProjectRole.DBA)));
+
+        var results = executeOrderedConcurrentMutations(demoteCommand, disableCommand);
+
+        assertThat(results).containsExactly(new MutationResult(second.userId(),
+                                                               MutationOutcome.SUCCESS),
+                                            new MutationResult(first.userId(),
+                                                               MutationOutcome.LAST_ADMINISTRATOR));
+
+        assertLastAdministratorPreserved(results);
+
+        var expected = beforeA.stream()
+                .map(member -> member.id()
+                        .equals(second.id())
+                                ? withRole(member, ProjectRole.DBA)
+                                : member)
+                .toList();
+
+        assertMembershipsMatch(fixture.projectAId(), expected);
+        assertMembershipsMatch(fixture.projectBId(), beforeB);
+    }
+
+    // =========================================================
     // Concurrent execution infrastructure
     // =========================================================
 
@@ -450,6 +542,48 @@ class ProjectMembershipConcurrencyIntegrationTests extends PostgreSqlIntegration
         });
 
         return List.of(awaitResult(firstFuture.get(), RESULT_TIMEOUT), awaitResult(secondFuture.get(), RESULT_TIMEOUT));
+    }
+
+    private List<MutationResult> executeOrderedConcurrentMutations(MutationCommand winningCommand,
+                                                                   MutationCommand losingCommand) {
+
+        var ready = new CountDownLatch(1);
+        var workerPids = new ConcurrentLinkedQueue<Integer>();
+
+        var losingFuture = new AtomicReference<Future<MutationResult>>();
+
+        transactionTemplate.executeWithoutResult(status -> {
+            configureTransactionTimeouts();
+
+            memberRepository.lockProject(fixture.projectAId());
+
+            int coordinatorPid = currentBackendPid();
+
+            losingFuture.set(executor.submit(createWorker(losingCommand, ready, workerPids)));
+
+            awaitWorkers(ready);
+
+            awaitDatabaseLockContention(List.copyOf(workerPids), coordinatorPid, 1);
+
+            assertThat(losingFuture.get()
+                    .isDone()).as("Losing mutation must remain blocked")
+                    .isFalse();
+
+            runAuthenticated(winningCommand.actorId(), winningCommand.mutation());
+
+            assertActiveAdministratorCount(fixture.projectAId(), 1L);
+
+            assertThat(losingFuture.get()
+                    .isDone()).as("Losing mutation must remain blocked until commit")
+                    .isFalse();
+        });
+
+        var winner = new MutationResult(winningCommand.actorId(),
+                                        MutationOutcome.SUCCESS);
+
+        var loser = awaitResult(losingFuture.get(), RESULT_TIMEOUT);
+
+        return List.of(winner, loser);
     }
 
     private MutationResult executeMutationAfterRevocation(Runnable mutation) {
@@ -657,6 +791,13 @@ class ProjectMembershipConcurrencyIntegrationTests extends PostgreSqlIntegration
     }
 
     private void configureTransactionTimeouts() {
+
+        String isolation = jdbcClient.sql("SHOW transaction_isolation")
+                .query(String.class)
+                .single();
+
+        assertThat(isolation).as("Active transaction must use READ COMMITTED isolation")
+                .isEqualToIgnoringCase("read committed");
 
         jdbcClient.sql("SET LOCAL lock_timeout = '15s'")
                 .update();

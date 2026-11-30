@@ -9,8 +9,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -45,14 +46,18 @@ import com.company.assurance.dbops.project.entity.ProjectEnvironmentMapping;
 import com.company.assurance.dbops.project.entity.ProjectMember;
 import com.company.assurance.dbops.project.entity.ProjectStatus;
 import com.company.assurance.dbops.project.entity.PromotionMode;
+import com.company.assurance.dbops.project.exception.ProjectAccessDeniedException;
+import com.company.assurance.dbops.project.exception.ProjectDataSourceDisableException;
 import com.company.assurance.dbops.project.exception.ProjectDataSourceNotFoundException;
+import com.company.assurance.dbops.project.exception.ProjectEnvironmentNotMappedException;
 import com.company.assurance.dbops.project.exception.ProjectNotFoundException;
 import com.company.assurance.dbops.project.repository.ProjectMemberRepository;
 import com.company.assurance.dbops.project.repository.ProjectRepository;
-import com.company.assurance.dbops.security.CustomSecurityContextHolder;
 
 @Service
 public class ProjectService {
+
+    private static final Logger logger = LoggerFactory.getLogger(ProjectService.class);
 
     private final ProjectRepository projectRepository;
     private final DataSourceRepository dataSourceRepository;
@@ -60,7 +65,6 @@ public class ProjectService {
     private final ProjectDataSourceSecretRefFactory secretRefFactory;
     private final DataSourceConnectionTester connectionTester;
     private final TargetApprovalValidator targetApprovalValidator;
-    private final CustomSecurityContextHolder securityContextHolder;
     private final Clock clock;
     private final ProjectAuthorizationService authorizationService;
     private final ProjectMemberRepository projectMemberRepository;
@@ -71,7 +75,6 @@ public class ProjectService {
                           ProjectDataSourceSecretRefFactory secretRefFactory,
                           DataSourceConnectionTester connectionTester,
                           TargetApprovalValidator targetApprovalValidator,
-                          CustomSecurityContextHolder securityContextHolder,
                           Clock clock,
                           ProjectAuthorizationService authorizationService,
                           ProjectMemberRepository projectMemberRepository) {
@@ -82,7 +85,6 @@ public class ProjectService {
         this.secretRefFactory = secretRefFactory;
         this.connectionTester = connectionTester;
         this.targetApprovalValidator = targetApprovalValidator;
-        this.securityContextHolder = securityContextHolder;
         this.clock = clock;
         this.authorizationService = authorizationService;
         this.projectMemberRepository = projectMemberRepository;
@@ -98,7 +100,7 @@ public class ProjectService {
         if (authentication == null || authentication.getAuthorities()
                 .stream()
                 .noneMatch(authority -> "PROJECT_CREATE".equals(authority.getAuthority()))) {
-            throw new AccessDeniedException("Project creation denied");
+            throw new ProjectAccessDeniedException();
         }
 
         String projectCode = normalizeCode(request.projectCode(), "projectCode");
@@ -214,7 +216,8 @@ public class ProjectService {
                 .orElseThrow(() -> new DataSourceNotFoundException(key.dataSourceCode()));
 
         if (!definition.enabled()) {
-            throw new IllegalArgumentException("Data source is disabled: " + definition.dataSourceCode());
+            logger.warn("Data source with this source code {} is disabled", key.dataSourceCode());
+            throw new ProjectDataSourceDisableException();
         }
 
         // 5. Validate JDBC URL and approved target.
@@ -227,7 +230,7 @@ public class ProjectService {
 
         // 6. Verify environment belongs to the project.
         ProjectEnvironmentMapping environmentMapping = projectRepository.findEnvironment(project.id(), environment)
-                .orElseThrow(() -> new IllegalArgumentException("Environment is not mapped to this project: " + environment.name()));
+                .orElseThrow(() -> new ProjectEnvironmentNotMappedException(environment.name()));
 
         // 7. Generate the server-controlled Vault secret reference.
         String secretRef = secretRefFactory.forMapping(key.projectCode(),
@@ -272,11 +275,15 @@ public class ProjectService {
 
         // 3. Load datasource mapping scoped to this project.
         ProjectDataSourceMapping mapping = projectRepository.findDataSource(projectId, projectDataSourceId)
-                .orElseThrow(() -> new ProjectDataSourceNotFoundException(projectDataSourceId));
+                .orElseThrow(() -> {
+                    logger.warn("Project {} with datasource {} is not found.", projectId, projectDataSourceId);
+                    return new ProjectDataSourceNotFoundException();
+                });
 
         // 4. Reject disabled datasource mappings.
         if (!mapping.enabled()) {
-            throw new IllegalArgumentException("Project data source is disabled: " + projectDataSourceId);
+            logger.warn("Project {} with  datasource {}  is disabled.", projectId, projectDataSourceId);
+            throw new ProjectDataSourceDisableException();
         }
 
         // 5. Build datasource key.
@@ -382,8 +389,9 @@ public class ProjectService {
             case POSTGRESQL -> jdbcUrl.startsWith("jdbc:postgresql://");
         };
         if (!compatible) {
+            logger.warn("JDBC URL {} is not compatible with engine {}", jdbcUrl, engine.getValue());
             throw new BadRequestException("INVALID_JDBC_URL",
-                                          dataSourceCode + " with JDBC URL must match " + engine.getValue() + " engine");
+                                          "JDBC URL is not compatible with engine");
         }
     }
 

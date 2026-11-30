@@ -4,6 +4,8 @@ import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,6 +25,8 @@ import com.company.assurance.dbops.project.service.ProjectMemberService;
 
 @Service
 public class ProjectMemberServiceImpl implements ProjectMemberService {
+
+    private static final Logger logger = LoggerFactory.getLogger(ProjectMemberServiceImpl.class);
 
     private final ProjectMemberRepository memberRepository;
     private final ProjectAuthorizationService authorizationService;
@@ -118,7 +122,11 @@ public class ProjectMemberServiceImpl implements ProjectMemberService {
             requireAnotherActiveAdministrator(projectId);
         }
 
-        memberRepository.updateRole(projectId, member.id(), newRole);
+        if (!memberRepository.updateRole(projectId, member.id(), newRole)) {
+            logger.warn("Project member fails to update role with projectId: {}, memberId: {}", projectId, member.id());
+            throw new ProjectMemberNotFoundException(projectId,
+                                                     member.id());
+        }
 
         return toResponse(new ProjectMember(member.id(),
                                             member.projectId(),
@@ -151,7 +159,11 @@ public class ProjectMemberServiceImpl implements ProjectMemberService {
             requireAnotherActiveAdministrator(projectId);
         }
 
-        memberRepository.updateEnabled(projectId, member.id(), enabled);
+        if (!memberRepository.updateEnabled(projectId, member.id(), enabled)) {
+            logger.warn("Project member fails to update status with projectId: {}, memberId: {}", projectId, member.id());
+            throw new ProjectMemberNotFoundException(projectId,
+                                                     member.id());
+        }
 
         return toResponse(new ProjectMember(member.id(),
                                             member.projectId(),

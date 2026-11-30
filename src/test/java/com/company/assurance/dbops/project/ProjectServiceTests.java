@@ -45,10 +45,10 @@ import com.company.assurance.dbops.project.entity.ProjectMember;
 import com.company.assurance.dbops.project.entity.ProjectStatus;
 import com.company.assurance.dbops.project.entity.PromotionMode;
 import com.company.assurance.dbops.project.exception.ProjectAccessDeniedException;
+import com.company.assurance.dbops.project.exception.ProjectEnvironmentNotMappedException;
 import com.company.assurance.dbops.project.repository.ProjectMemberRepository;
 import com.company.assurance.dbops.project.repository.ProjectRepository;
 import com.company.assurance.dbops.project.service.ProjectService;
-import com.company.assurance.dbops.security.CustomSecurityContextHolder;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -57,7 +57,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -86,9 +85,6 @@ class ProjectServiceTests {
     private DataSourceConnectionTester connectionTester;
 
     @Mock
-    private CustomSecurityContextHolder customSecurityContextHolder;
-
-    @Mock
     private TargetApprovalValidator targetApprovalValidator;
 
     @Mock
@@ -105,8 +101,6 @@ class ProjectServiceTests {
 
         SecurityContextHolder.getContext()
                 .setAuthentication(authentication);
-        lenient().when(customSecurityContextHolder.currentUser())
-                .thenReturn("test-user");
 
         projectService = new ProjectService(projectRepository,
                                             dataSourceRepository,
@@ -114,7 +108,6 @@ class ProjectServiceTests {
                                             secretRefFactory,
                                             connectionTester,
                                             targetApprovalValidator,
-                                            customSecurityContextHolder,
                                             Clock.fixed(NOW, ZoneOffset.UTC),
                                             authorizationService,
                                             projectMemberRepository);
@@ -123,11 +116,6 @@ class ProjectServiceTests {
     @BeforeEach
     void setUpSecurityContext() {
         authenticateWithProjectCreate();
-    }
-
-    @AfterEach
-    void clearSecurityContext() {
-        SecurityContextHolder.clearContext();
     }
 
     @AfterEach
@@ -308,7 +296,7 @@ class ProjectServiceTests {
         when(dataSourceRepository.findByCode("CORE_DB")).thenReturn(Optional.of(dataSourceDefinition()));
         when(projectRepository.findEnvironment("project-1", Environment.UAT)).thenReturn(Optional.empty());
 
-        assertThrows(IllegalArgumentException.class,
+        assertThrows(ProjectEnvironmentNotMappedException.class,
                      () -> projectService.mapDataSource("project-1",
                                                         new MapDataSourceRequest(Environment.UAT,
                                                                                  "CORE_DB",

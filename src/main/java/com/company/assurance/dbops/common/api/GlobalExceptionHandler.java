@@ -24,7 +24,9 @@ import com.company.assurance.dbops.project.exception.DuplicateProjectMappingExce
 import com.company.assurance.dbops.project.exception.LastProjectAdministratorException;
 import com.company.assurance.dbops.project.exception.ProjectAccessDeniedException;
 import com.company.assurance.dbops.project.exception.ProjectAlreadyExistsException;
+import com.company.assurance.dbops.project.exception.ProjectDataSourceDisableException;
 import com.company.assurance.dbops.project.exception.ProjectDataSourceNotFoundException;
+import com.company.assurance.dbops.project.exception.ProjectEnvironmentNotMappedException;
 import com.company.assurance.dbops.project.exception.ProjectMemberAlreadyExistsException;
 import com.company.assurance.dbops.project.exception.ProjectMemberNotFoundException;
 import com.company.assurance.dbops.project.exception.ProjectNotFoundException;
@@ -198,6 +200,20 @@ public class GlobalExceptionHandler {
 
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(ApiResponse.fail(error, correlationId));
+    }
+
+    @ExceptionHandler(ProjectEnvironmentNotMappedException.class)
+    ResponseEntity<ApiResponse<Void>> handleProjectEnvironmentNotMapped(ProjectEnvironmentNotMappedException ex,
+                                                                        HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ApiResponse.fail(ApiError.of("PROJECT_ENVIRONMENT_NOT_MAPPED", ex.getMessage()), correlationId(request)));
+    }
+
+    @ExceptionHandler(ProjectDataSourceDisableException.class)
+    ResponseEntity<ApiResponse<Void>> handleProjectDataSourceDisable(ProjectDataSourceDisableException ex,
+                                                                     HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.LOCKED)
+                .body(ApiResponse.fail(ApiError.of("PROJECT_DATA_SOURCE_DISABLE", ex.getMessage()), correlationId(request)));
     }
 
     private static String correlationId(HttpServletRequest request) {

@@ -230,7 +230,7 @@ Useful commands:
 
 ```powershell
 .\gradlew.bat clean check
-.\gradlew.bat bootRun --args="--spring.profiles.active=local"
+.\gradlew.bat bootRun --args="--spring.profiles.active=dev"
 .\gradlew.bat integrationTest
 .\gradlew.bat dockerIntegrationTest
 ```

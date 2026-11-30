@@ -1,87 +1,387 @@
 package com.company.assurance.dbops.security;
 
+import java.util.List;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.core.env.Profiles;
 import org.springframework.mock.env.MockEnvironment;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class SecurityProfileValidatorTests {
 
-    private static final String CONFLICTING_PROFILES_MESSAGE = "Conflicting security profiles";
+    private static final String REQUIRED_PROFILE_MESSAGE = "An explicit application profile is required: dev, uat, stage or prod";
 
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("validProfiles")
-    void acceptsValidSecurityProfiles(String scenario,
-                                      String[] activeProfiles,
-                                      String[] defaultProfiles) {
+    private static final String UNSUPPORTED_PROFILE_MESSAGE = "Unsupported application profiles: ";
 
-        MockEnvironment environment = createEnvironment(activeProfiles, defaultProfiles);
+    private static final String CONFLICTING_PROFILE_MESSAGE = "Exactly one application profile must be active. Found: ";
+
+    private static final List<String> SUPPORTED_PROFILES = List.of("dev", "uat", "stage", "prod", "test", "oauth2-test");
+
+    private static final List<String> UNSUPPORTED_PROFILES = List.of("local",
+                                                                     "oauth2",
+                                                                     "wso2",
+                                                                     "sit",
+                                                                     "production",
+                                                                     "monitoring",
+                                                                     "metrics",
+                                                                     "security-profile-probe",
+                                                                     "unknown",
+                                                                     "default",
+                                                                     "DEV",
+                                                                     "PROD");
+
+    // ==================================================
+    // Valid standalone profiles
+    // ==================================================
+
+    @ParameterizedTest(name = "Accepts standalone profile: {0}")
+    @ValueSource(strings = {"dev", "uat", "stage", "prod", "test", "oauth2-test"})
+    void acceptsValidStandaloneProfile(String profile) {
+
+        var environment = createEnvironment(new String[]{profile}, new String[]{"default"});
 
         assertThatCode(() -> SecurityProfileValidator.validate(environment)).doesNotThrowAnyException();
     }
 
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("conflictingProfiles")
-    void rejectsConflictingSecurityProfiles(String scenario,
-                                            String[] activeProfiles,
-                                            String[] defaultProfiles) {
+    // ==================================================
+    // Authentication mode consistency
+    // ==================================================
 
-        MockEnvironment environment = createEnvironment(activeProfiles, defaultProfiles);
+    @ParameterizedTest(name = "Authentication mode for profile: {0}")
+    @MethodSource("authenticationModes")
+    void enablesExactlyOneExpectedAuthenticationMode(String profile,
+                                                     boolean expectedBasicAuthentication,
+                                                     boolean expectedJwtAuthentication,
+                                                     boolean expectedTestAuthentication) {
+
+        var environment = createEnvironment(new String[]{profile}, new String[]{"default"});
+
+        SecurityProfileValidator.validate(environment);
+
+        assertThat(matches(environment, SecurityProfiles.BASIC_AUTH)).isEqualTo(expectedBasicAuthentication);
+
+        assertThat(matches(environment, SecurityProfiles.JWT_ENABLED)).isEqualTo(expectedJwtAuthentication);
+
+        assertThat(matches(environment, SecurityProfiles.TEST_AUTH)).isEqualTo(expectedTestAuthentication);
+
+        assertThat(matches(environment, SecurityProfiles.DENY_ALL)).isFalse();
+    }
+
+    static Stream<Arguments> authenticationModes() {
+
+        return Stream.of(Arguments.of("dev", true, false, false),
+                         Arguments.of("uat", false, true, false),
+                         Arguments.of("stage", false, true, false),
+                         Arguments.of("prod", false, true, false),
+                         Arguments.of("test", false, false, true),
+                         Arguments.of("oauth2-test", false, true, false));
+    }
+
+    // ==================================================
+    // JWT deployment and test isolation
+    // ==================================================
+
+    @ParameterizedTest(name = "JWT isolation for profile: {0}")
+    @MethodSource("jwtAuthenticationModes")
+    void isolatesDeploymentAndTestJwtAuthentication(String profile,
+                                                    boolean expectedDeploymentJwt,
+                                                    boolean expectedTestJwt) {
+
+        var environment = createEnvironment(new String[]{profile}, new String[]{"default"});
+
+        SecurityProfileValidator.validate(environment);
+
+        assertThat(matches(environment, SecurityProfiles.JWT_AUTH)).isEqualTo(expectedDeploymentJwt);
+
+        assertThat(matches(environment, SecurityProfiles.JWT_TEST_AUTH)).isEqualTo(expectedTestJwt);
+
+        assertThat(matches(environment, SecurityProfiles.JWT_ENABLED)).isEqualTo(expectedDeploymentJwt || expectedTestJwt);
+    }
+
+    static Stream<Arguments> jwtAuthenticationModes() {
+
+        return Stream.of(Arguments.of("dev", false, false),
+                         Arguments.of("uat", true, false),
+                         Arguments.of("stage", true, false),
+                         Arguments.of("prod", true, false),
+                         Arguments.of("test", false, false),
+                         Arguments.of("oauth2-test", false, true));
+    }
+
+    // ==================================================
+    // Conflicting supported profiles
+    // ==================================================
+
+    @ParameterizedTest(name = "Rejects conflicting profiles: {0}, {1}")
+    @MethodSource("conflictingSupportedProfiles")
+    void rejectsConflictingSupportedProfiles(String firstProfile,
+                                             String secondProfile) {
+
+        var environment = createEnvironment(new String[]{firstProfile, secondProfile}, new String[]{"default"});
 
         assertThatThrownBy(() -> SecurityProfileValidator.validate(environment)).isInstanceOf(IllegalStateException.class)
-                .hasMessage(CONFLICTING_PROFILES_MESSAGE);
+                .hasMessage(CONFLICTING_PROFILE_MESSAGE + firstProfile + ", " + secondProfile);
+
+        assertDenyAllAuthentication(environment);
     }
 
-    static Stream<Arguments> validProfiles() {
+    static Stream<Arguments> conflictingSupportedProfiles() {
 
-        return Stream.of(Arguments.of("VP01 - No security profile", new String[]{}, new String[]{"default"}),
-                         Arguments.of("VP02 - Local only", new String[]{"local"}, new String[]{"default"}),
-                         Arguments.of("VP03 - Test only", new String[]{"test"}, new String[]{"default"}),
-                         Arguments.of("VP04 - OAuth2 only", new String[]{"oauth2"}, new String[]{"default"}),
-                         Arguments.of("VP05 - Auxiliary profile only", new String[]{"oauth2-test"}, new String[]{"default"}),
-                         Arguments.of("VP06 - OAuth2 with auxiliary profile", new String[]{"oauth2", "oauth2-test"}, new String[]{"default"}),
-                         Arguments.of("VP07 - Unknown deployment profile", new String[]{"production"}, new String[]{"default"}),
-                         Arguments.of("VP08 - Default local profile", new String[]{}, new String[]{"local"}),
-                         Arguments.of("VP09 - Default test profile", new String[]{}, new String[]{"test"}),
-                         Arguments.of("VP10 - Default OAuth2 profile", new String[]{}, new String[]{"oauth2"}),
-                         Arguments.of("VP11 - Default OAuth2 with auxiliary profile", new String[]{}, new String[]{"oauth2", "oauth2-test"}),
-                         Arguments.of("VP12 - Active profile overrides conflicting defaults", new String[]{"oauth2"}, new String[]{"local", "test"}),
-                         Arguments.of("VP13 - Active auxiliary profile overrides defaults", new String[]{"production"}, new String[]{"local", "test"}),
-                         Arguments.of("VP14 - Multiple auxiliary profiles", new String[]{"production", "monitoring", "metrics"}, new String[]{"default"}),
-                         Arguments.of("VP15 - OAuth2 with deployment profiles", new String[]{"oauth2", "production", "monitoring"}, new String[]{"default"}));
+        return IntStream.range(0, SUPPORTED_PROFILES.size())
+                .boxed()
+                .flatMap(first -> IntStream.range(first + 1, SUPPORTED_PROFILES.size())
+                        .mapToObj(second -> Arguments.of(SUPPORTED_PROFILES.get(first), SUPPORTED_PROFILES.get(second))));
     }
 
-    static Stream<Arguments> conflictingProfiles() {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("multipleSupportedProfiles")
+    void rejectsMultipleSupportedProfiles(String scenario,
+                                          String[] activeProfiles) {
 
-        return Stream.of(Arguments.of("CP01 - Active local and test", new String[]{"local", "test"}, new String[]{"default"}),
-                         Arguments.of("CP02 - Active local and OAuth2", new String[]{"local", "oauth2"}, new String[]{"default"}),
-                         Arguments.of("CP03 - Active test and OAuth2", new String[]{"test", "oauth2"}, new String[]{"default"}),
-                         Arguments.of("CP04 - All active security profiles", new String[]{"local", "test", "oauth2"}, new String[]{"default"}),
-                         Arguments.of("CP05 - Default local and test", new String[]{}, new String[]{"local", "test"}),
-                         Arguments.of("CP06 - Default local and OAuth2", new String[]{}, new String[]{"local", "oauth2"}),
-                         Arguments.of("CP07 - Default test and OAuth2", new String[]{}, new String[]{"test", "oauth2"}),
-                         Arguments.of("CP08 - All default security profiles", new String[]{}, new String[]{"local", "test", "oauth2"}),
-                         Arguments.of("CP09 - Conflicting active profiles with auxiliary profile",
-                                      new String[]{"local", "oauth2", "production"},
-                                      new String[]{"default"}),
-                         Arguments.of("CP10 - Conflicting default profiles with auxiliary profile",
-                                      new String[]{},
-                                      new String[]{"test", "oauth2", "monitoring"}));
+        var environment = createEnvironment(activeProfiles, new String[]{"default"});
+
+        assertThatThrownBy(() -> SecurityProfileValidator.validate(environment)).isInstanceOf(IllegalStateException.class)
+                .hasMessage(CONFLICTING_PROFILE_MESSAGE + String.join(", ", activeProfiles));
+
+        assertDenyAllAuthentication(environment);
     }
+
+    static Stream<Arguments> multipleSupportedProfiles() {
+
+        return Stream.of(Arguments.of("All deployment profiles", new String[]{"dev", "uat", "stage", "prod"}),
+                         Arguments.of("Deployment and both test profiles", new String[]{"prod", "test", "oauth2-test"}),
+                         Arguments.of("Multiple JWT deployment profiles", new String[]{"uat", "stage", "prod"}),
+                         Arguments.of("All supported profiles", SUPPORTED_PROFILES.toArray(String[]::new)));
+    }
+
+    // ==================================================
+    // Unsupported standalone profiles
+    // ==================================================
+
+    @ParameterizedTest(name = "Rejects unsupported profile: {0}")
+    @MethodSource("unsupportedProfiles")
+    void rejectsUnsupportedStandaloneProfile(String profile) {
+
+        var environment = createEnvironment(new String[]{profile}, new String[]{"default"});
+
+        assertThatThrownBy(() -> SecurityProfileValidator.validate(environment)).isInstanceOf(IllegalStateException.class)
+                .hasMessage(UNSUPPORTED_PROFILE_MESSAGE + profile);
+
+        assertDenyAllAuthentication(environment);
+    }
+
+    static Stream<String> unsupportedProfiles() {
+
+        return UNSUPPORTED_PROFILES.stream();
+    }
+
+    // ==================================================
+    // Unsupported profiles mixed with supported profiles
+    // ==================================================
+
+    @ParameterizedTest(name = "Rejects mixed profiles: {0}, {1}")
+    @MethodSource("mixedSupportedAndUnsupportedProfiles")
+    void rejectsUnsupportedProfileWithSupportedProfile(String supportedProfile,
+                                                       String unsupportedProfile) {
+
+        var environment = createEnvironment(new String[]{supportedProfile, unsupportedProfile}, new String[]{"default"});
+
+        assertThatThrownBy(() -> SecurityProfileValidator.validate(environment)).isInstanceOf(IllegalStateException.class)
+                .hasMessage(UNSUPPORTED_PROFILE_MESSAGE + unsupportedProfile);
+    }
+
+    static Stream<Arguments> mixedSupportedAndUnsupportedProfiles() {
+
+        return SUPPORTED_PROFILES.stream()
+                .flatMap(supported -> UNSUPPORTED_PROFILES.stream()
+                        .map(unsupported -> Arguments.of(supported, unsupported)));
+    }
+
+    // ==================================================
+    // Legacy profile combinations
+    // ==================================================
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("legacyProfileCombinations")
+    void rejectsLegacyProfileCombinations(String scenario,
+                                          String[] activeProfiles,
+                                          String expectedUnsupportedProfiles) {
+
+        var environment = createEnvironment(activeProfiles, new String[]{"default"});
+
+        assertThatThrownBy(() -> SecurityProfileValidator.validate(environment)).isInstanceOf(IllegalStateException.class)
+                .hasMessage(UNSUPPORTED_PROFILE_MESSAGE + expectedUnsupportedProfiles);
+
+        assertDenyAllAuthentication(environment);
+    }
+
+    static Stream<Arguments> legacyProfileCombinations() {
+
+        return Stream.of(Arguments.of("Legacy development Basic Auth", new String[]{"dev", "local"}, "local"),
+                         Arguments.of("Legacy development OAuth2", new String[]{"dev", "oauth2"}, "oauth2"),
+                         Arguments.of("Legacy development WSO2", new String[]{"dev", "oauth2", "wso2"}, "oauth2, wso2"),
+                         Arguments.of("Legacy UAT WSO2", new String[]{"uat", "oauth2", "wso2"}, "oauth2, wso2"),
+                         Arguments.of("Legacy production WSO2", new String[]{"prod", "oauth2", "wso2"}, "oauth2, wso2"),
+                         Arguments.of("Legacy OAuth2 integration tests", new String[]{"oauth2", "oauth2-test"}, "oauth2"),
+                         Arguments.of("All legacy authentication profiles", new String[]{"local", "oauth2", "wso2"}, "local, oauth2, wso2"));
+    }
+
+    // ==================================================
+    // Explicit profile activation
+    // ==================================================
+
+    @Test
+    void rejectsMissingActiveProfile() {
+
+        var environment = createEnvironment(new String[]{}, new String[]{"default"});
+
+        assertThatThrownBy(() -> SecurityProfileValidator.validate(environment)).isInstanceOf(IllegalStateException.class)
+                .hasMessage(REQUIRED_PROFILE_MESSAGE);
+
+        assertDenyAllAuthentication(environment);
+    }
+
+    @ParameterizedTest(name = "Rejects default-only profile: {0}")
+    @MethodSource("allDefaultOnlyProfiles")
+    void rejectsDefaultOnlyProfile(String profile) {
+
+        var environment = createEnvironment(new String[]{}, new String[]{profile});
+
+        assertThat(environment.getActiveProfiles()).isEmpty();
+
+        assertThatThrownBy(() -> SecurityProfileValidator.validate(environment)).isInstanceOf(IllegalStateException.class)
+                .hasMessage(REQUIRED_PROFILE_MESSAGE);
+    }
+
+    static Stream<String> allDefaultOnlyProfiles() {
+
+        return Stream.concat(SUPPORTED_PROFILES.stream(), UNSUPPORTED_PROFILES.stream());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("multipleDefaultProfiles")
+    void rejectsMultipleDefaultProfilesWithoutActiveProfile(String scenario,
+                                                            String[] defaultProfiles) {
+
+        var environment = createEnvironment(new String[]{}, defaultProfiles);
+
+        assertThatThrownBy(() -> SecurityProfileValidator.validate(environment)).isInstanceOf(IllegalStateException.class)
+                .hasMessage(REQUIRED_PROFILE_MESSAGE);
+    }
+
+    static Stream<Arguments> multipleDefaultProfiles() {
+
+        return Stream.of(Arguments.of("Conflicting deployment defaults", new String[]{"dev", "prod"}),
+                         Arguments.of("Conflicting test defaults", new String[]{"test", "oauth2-test"}),
+                         Arguments.of("Legacy authentication defaults", new String[]{"local", "oauth2", "wso2"}),
+                         Arguments.of("Deployment and test defaults", new String[]{"prod", "test"}),
+                         Arguments.of("Unsupported defaults", new String[]{"monitoring", "unknown"}));
+    }
+
+    // ==================================================
+    // Active profile precedence
+    // ==================================================
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("activeProfilesWithDefaults")
+    void activeProfileOverridesDefaultProfiles(String scenario,
+                                               String activeProfile,
+                                               String[] defaultProfiles) {
+
+        var environment = createEnvironment(new String[]{activeProfile}, defaultProfiles);
+
+        assertThatCode(() -> SecurityProfileValidator.validate(environment)).doesNotThrowAnyException();
+
+        assertThat(environment.getActiveProfiles()).containsExactly(activeProfile);
+
+        assertThat(matches(environment, SecurityProfiles.DENY_ALL)).isFalse();
+    }
+
+    static Stream<Arguments> activeProfilesWithDefaults() {
+
+        return Stream.of(Arguments.of("Development overrides production defaults", "dev", new String[]{"prod"}),
+                         Arguments.of("UAT overrides development defaults", "uat", new String[]{"dev"}),
+                         Arguments.of("Stage overrides test defaults", "stage", new String[]{"test"}),
+                         Arguments.of("Production overrides Basic Auth defaults", "prod", new String[]{"dev", "local"}),
+                         Arguments.of("Production overrides conflicting defaults", "prod", new String[]{"dev", "test", "oauth2-test"}),
+                         Arguments.of("Test overrides deployment defaults", "test", new String[]{"prod"}),
+                         Arguments.of("JWT test overrides deployment defaults", "oauth2-test", new String[]{"uat", "stage", "prod"}),
+                         Arguments.of("Active profile overrides unknown defaults", "uat", new String[]{"monitoring", "unknown"}));
+    }
+
+    // ==================================================
+    // Validation precedence
+    // ==================================================
+
+    @Test
+    void unsupportedProfileRejectionTakesPrecedenceOverConflict() {
+
+        var environment = createEnvironment(new String[]{"dev", "prod", "local"}, new String[]{"default"});
+
+        assertThatThrownBy(() -> SecurityProfileValidator.validate(environment)).isInstanceOf(IllegalStateException.class)
+                .hasMessage(UNSUPPORTED_PROFILE_MESSAGE + "local");
+    }
+
+    @Test
+    void validDefaultProfileCannotBypassInvalidActiveProfiles() {
+
+        var environment = createEnvironment(new String[]{"prod", "test"}, new String[]{"uat"});
+
+        assertThatThrownBy(() -> SecurityProfileValidator.validate(environment)).isInstanceOf(IllegalStateException.class)
+                .hasMessage(CONFLICTING_PROFILE_MESSAGE + "prod, test");
+
+        assertDenyAllAuthentication(environment);
+    }
+
+    @Test
+    void validDefaultProfileCannotBypassUnsupportedActiveProfile() {
+
+        var environment = createEnvironment(new String[]{"unknown"}, new String[]{"prod"});
+
+        assertThatThrownBy(() -> SecurityProfileValidator.validate(environment)).isInstanceOf(IllegalStateException.class)
+                .hasMessage(UNSUPPORTED_PROFILE_MESSAGE + "unknown");
+
+        assertDenyAllAuthentication(environment);
+    }
+
+    // ==================================================
+    // Test support
+    // ==================================================
 
     private static MockEnvironment createEnvironment(String[] activeProfiles,
                                                      String[] defaultProfiles) {
 
-        MockEnvironment environment = new MockEnvironment();
+        var environment = new MockEnvironment();
 
         environment.setActiveProfiles(activeProfiles);
         environment.setDefaultProfiles(defaultProfiles);
 
         return environment;
+    }
+
+    private static boolean matches(MockEnvironment environment,
+                                   String expression) {
+
+        return environment.acceptsProfiles(Profiles.of(expression));
+    }
+
+    private static void assertDenyAllAuthentication(MockEnvironment environment) {
+
+        assertThat(matches(environment, SecurityProfiles.BASIC_AUTH)).isFalse();
+
+        assertThat(matches(environment, SecurityProfiles.JWT_ENABLED)).isFalse();
+
+        assertThat(matches(environment, SecurityProfiles.TEST_AUTH)).isFalse();
+
+        assertThat(matches(environment, SecurityProfiles.DENY_ALL)).isTrue();
     }
 }

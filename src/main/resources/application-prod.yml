@@ -1,0 +1,85 @@
+# ==============================================================================
+# SPRING CONFIGURATION
+# ==============================================================================
+
+spring:
+  config:
+    activate:
+      on-profile: prod
+
+  datasource:
+    url: ${METADATA_JDBC_URL}
+    username: ${METADATA_DB_USERNAME}
+    password: ${METADATA_DB_PASSWORD}
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${JWT_ISSUER_URI}
+          jwk-set-uri: ${JWT_JWK_SET_URI}
+          audiences:
+            - ${JWT_AUDIENCE}
+
+  ssl:
+    bundle:
+      pem:
+        wso2:
+          truststore:
+            certificate: ${WSO2_CA_CERTIFICATE}
+
+
+# ==============================================================================
+# SECURITY CONFIGURATION
+# ==============================================================================
+
+dbops:
+  security:
+    jwt:
+      ssl-bundle: wso2
+
+
+# ==============================================================================
+# VAULT CONFIGURATION
+# ==============================================================================
+
+vault:
+  address: ${VAULT_ADDRESS}
+  token: ${VAULT_TOKEN}
+  kv-mount: kv
+  secret-path: ${VAULT_SECRET_PATH}
+
+
+# ==============================================================================
+# OPERATIONAL DATASOURCES
+# ==============================================================================
+
+db-operations:
+  maximum-total-connections: 10
+
+  registrations: []
+
+
+# ==============================================================================
+# APPROVED DATABASE TARGETS
+# ==============================================================================
+
+# Deny all operational database targets by default.
+# Targets require explicit security approval.
+
+db-target-policy:
+  approved-targets: []
+
+
+# ==============================================================================
+# LOGGING CONFIGURATION
+# ==============================================================================
+
+logging:
+  level:
+    root: INFO
+    com.company.assurance: INFO
+    com.zaxxer.hikari: INFO
+    org.flywaydb: INFO
+    org.hibernate.SQL: WARN
+    org.hibernate.orm.jdbc.bind: OFF

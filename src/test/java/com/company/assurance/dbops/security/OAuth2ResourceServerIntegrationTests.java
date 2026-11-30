@@ -45,7 +45,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@ActiveProfiles({"oauth2", "oauth2-test"})
+@ActiveProfiles(SecurityProfiles.OAUTH2_TEST)
 @Import(ProjectMembershipFixtureConfiguration.class)
 public class OAuth2ResourceServerIntegrationTests extends SignedJwtTestSupport {
 
@@ -163,7 +163,7 @@ public class OAuth2ResourceServerIntegrationTests extends SignedJwtTestSupport {
                 .encodeToString("""
                                 {
                                     "sub": "forged-administrator",
-                                    "authorities": ["PROJECT_CREATE"]
+                                    "scope": "PROJECT_CREATE"
                                 }
                                 """.getBytes(StandardCharsets.UTF_8));
 
@@ -223,6 +223,13 @@ public class OAuth2ResourceServerIntegrationTests extends SignedJwtTestSupport {
 
         performAuthenticated(get(MEMBERS_URL, fixture.projectAId()), token).andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
+    }
+
+    @Test
+    void requestWithMultipleAudiencesExcludingExpectedAudience_returns401() throws Exception {
+        String token = signedToken(fixture.adminA(), claims -> claims.audience(List.of("another-application", "another-resource-server")));
+
+        assertInvalidToken(token);
     }
 
     // =========================================================
@@ -490,43 +497,171 @@ public class OAuth2ResourceServerIntegrationTests extends SignedJwtTestSupport {
         assertThat(countProjects()).isEqualTo(before);
     }
 
-    @Test
-    void malformedAuthoritiesClaim_cannotCreateProject() throws Exception {
+    private void assertCannotCreateProject(String token) throws Exception {
 
         long before = countProjects();
+
+        String projectCode = newProjectCode();
+
+        try {
+
+            assertGlobalAccessDenied(performAuthenticated(post(PROJECTS_URL).contentType(MediaType.APPLICATION_JSON)
+                    .content(projectRequest(projectCode)), token));
+
+            assertThat(countProjects()).isEqualTo(before);
+
+        } finally {
+
+            cleanupCreatedProject(projectCode);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " ", " PROJECT_CREATE", "PROJECT_CREATE ", "PROJECT_CREATE  UNKNOWN", "PROJECT_CREATE\tUNKNOWN", "PROJECT_CREATE\nUNKNOWN", "PROJECT_CREATE\r\nUNKNOWN", "PROJECT_CREATE \"UNKNOWN\"", "PROJECT_CREATE UNKNOWN\\VALUE"})
+    void malformedScopeClaim_cannotCreateProject(String scope) throws Exception {
+
+        String token = signedToken(fixture.adminA(), claims -> claims.claim("scope", scope));
+
+        assertCannotCreateProject(token);
+    }
+
+    @Test
+    void collectionBasedScopeClaim_cannotCreateProject() throws Exception {
+
+        String token = signedToken(fixture.adminA(), claims -> claims.claim("scope", List.of(PROJECT_CREATE)));
+
+        assertCannotCreateProject(token);
+    }
+
+    @Test
+    void mixedScopeClaim_cannotCreateProject() throws Exception {
+
+        String token = signedToken(fixture.adminA(), claims -> claims.claim("scope", List.of(PROJECT_CREATE, 123)));
+
+        assertCannotCreateProject(token);
+    }
+
+    @Test
+    void numericScopeClaim_cannotCreateProject() throws Exception {
+
+        String token = signedToken(fixture.adminA(), claims -> claims.claim("scope", 123));
+
+        assertCannotCreateProject(token);
+    }
+
+    @Test
+    void booleanScopeClaim_cannotCreateProject() throws Exception {
+
+        String token = signedToken(fixture.adminA(), claims -> claims.claim("scope", true));
+
+        assertCannotCreateProject(token);
+    }
+
+    @Test
+    void legacyAuthoritiesClaim_cannotCreateProject() throws Exception {
+
+        String token = signedToken(fixture.adminA(), claims -> claims.claim("authorities", List.of(PROJECT_CREATE)));
+
+        assertCannotCreateProject(token);
+    }
+
+    @Test
+    void legacyStringAuthoritiesClaim_cannotCreateProject() throws Exception {
 
         String token = signedToken(fixture.adminA(), claims -> claims.claim("authorities", PROJECT_CREATE));
 
-        assertGlobalAccessDenied(performAuthenticated(post(PROJECTS_URL).contentType(MediaType.APPLICATION_JSON)
-                .content(projectRequest(newProjectCode())), token));
-
-        assertThat(countProjects()).isEqualTo(before);
+        assertCannotCreateProject(token);
     }
 
     @Test
-    void mixedAuthoritiesClaim_cannotCreateProject() throws Exception {
+    void rolesClaim_cannotCreateProject() throws Exception {
 
-        long before = countProjects();
+        String token = signedToken(fixture.adminA(), claims -> claims.claim("roles", List.of(PROJECT_CREATE)));
 
-        String token = signedToken(fixture.adminA(), claims -> claims.claim("authorities", List.of(PROJECT_CREATE, 123)));
-
-        assertGlobalAccessDenied(performAuthenticated(post(PROJECTS_URL).contentType(MediaType.APPLICATION_JSON)
-                .content(projectRequest(newProjectCode())), token));
-
-        assertThat(countProjects()).isEqualTo(before);
+        assertCannotCreateProject(token);
     }
 
     @Test
-    void scopeClaimAlone_doesNotGrantProjectCreateAuthority() throws Exception {
+    void scpClaim_cannotCreateProject() throws Exception {
 
-        long before = countProjects();
+        String token = signedToken(fixture.adminA(), claims -> claims.claim("scp", List.of(PROJECT_CREATE)));
 
-        String token = signedToken(fixture.adminA(), claims -> claims.claim("scope", PROJECT_CREATE));
+        assertCannotCreateProject(token);
+    }
 
-        assertGlobalAccessDenied(performAuthenticated(post(PROJECTS_URL).contentType(MediaType.APPLICATION_JSON)
-                .content(projectRequest(newProjectCode())), token));
+    @Test
+    void invalidScopeClaim_cannotFallbackToLegacyAuthorities() throws Exception {
 
-        assertThat(countProjects()).isEqualTo(before);
+        String token = signedToken(fixture.adminA(),
+                                   claims -> claims.claim("scope", List.of(PROJECT_CREATE))
+                                           .claim("authorities", List.of(PROJECT_CREATE)));
+
+        assertCannotCreateProject(token);
+    }
+
+    @Test
+    void conflictingClaims_cannotGrantAdditionalAuthorities() throws Exception {
+
+        String token = signedToken(fixture.adminA(),
+                                   claims -> claims.claim("scope", "DATASOURCE_CATALOG_MANAGE")
+                                           .claim("authorities", List.of(PROJECT_CREATE))
+                                           .claim("roles", List.of(PROJECT_CREATE))
+                                           .claim("scp", List.of(PROJECT_CREATE)));
+
+        assertCannotCreateProject(token);
+    }
+
+    @Test
+    void caseInsensitiveScope_cannotCreateProject() throws Exception {
+
+        String token = validToken(fixture.adminA(), List.of("project_create"));
+
+        assertCannotCreateProject(token);
+    }
+
+    @Test
+    void standardOidcScopes_cannotCreateProject() throws Exception {
+
+        String token = validToken(fixture.adminA(), List.of("openid", "profile", "email"));
+
+        assertCannotCreateProject(token);
+    }
+
+    @Test
+    void catalogManageScope_cannotCreateProject() throws Exception {
+
+        String token = validToken(fixture.adminA(), List.of("DATASOURCE_CATALOG_MANAGE"));
+
+        assertCannotCreateProject(token);
+    }
+
+    @Test
+    void validScopeWithUnknownScopes_canCreateProject() throws Exception {
+
+        String projectCode = newProjectCode();
+
+        String token = validToken(fixture.nonMember(), List.of("openid", PROJECT_CREATE, "UNKNOWN", "profile"));
+
+        try {
+
+            performAuthenticated(post(PROJECTS_URL).contentType(MediaType.APPLICATION_JSON)
+                    .content(projectRequest(projectCode)), token).andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.success").value(true));
+
+            String projectId = findProjectId(projectCode);
+
+            var creator = requireMember(projectId, fixture.nonMember());
+
+            assertThat(creator.role()).isEqualTo(ProjectRole.PROJECT_ADMIN);
+            assertThat(creator.enabled()).isTrue();
+            assertThat(creator.createdBy()).isEqualTo(fixture.nonMember());
+
+            assertThat(memberRepository.countActiveAdministrators(projectId)).isEqualTo(1L);
+
+        } finally {
+
+            cleanupCreatedProject(projectCode);
+        }
     }
 
     // =========================================================

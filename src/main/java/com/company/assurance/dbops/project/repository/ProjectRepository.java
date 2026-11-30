@@ -187,8 +187,8 @@ public class ProjectRepository {
                     .param("createdAt", Timestamp.from(mapping.createdAt()))
                     .update();
         } catch (DuplicateKeyException ex) {
-            throw new DuplicateProjectMappingException("Environment already mapped: " + mapping.environment()
-                    .name());
+            throw new DuplicateProjectMappingException("Environment %s already mapped with this project.".formatted(mapping.environment()
+                    .name()));
         }
     }
 

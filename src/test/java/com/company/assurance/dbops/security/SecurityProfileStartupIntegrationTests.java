@@ -1,6 +1,9 @@
 package com.company.assurance.dbops.security;
 
+import java.net.InetAddress;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
@@ -37,28 +40,294 @@ public class SecurityProfileStartupIntegrationTests {
     private static final AtomicInteger INFRASTRUCTURE_INITIALIZATIONS = new AtomicInteger();
 
     private static final String LOCAL_CHAIN = "localSecurityFilterChain";
-
     private static final String TEST_CHAIN = "testSecurityFilterChain";
-
     private static final String OAUTH2_CHAIN = "oauth2SecurityFilterChain";
 
-    private static final String DENY_ALL_CHAIN = "denyAllSecurityFilterChain";
+    private static final String REQUIRED_PROFILE_MESSAGE = "An explicit application profile is required: dev, uat, stage or prod";
 
-    private static final String CONFLICTING_PROFILES_MESSAGE = "Conflicting security profiles";
+    private static final String UNSUPPORTED_PROFILE_MESSAGE = "Unsupported application profiles: ";
+
+    private static final String CONFLICTING_PROFILE_MESSAGE = "Exactly one application profile must be active. Found: ";
+
+    private static final List<String> SUPPORTED_PROFILES = List.of("dev", "uat", "stage", "prod", "test", "oauth2-test");
+
+    private static final List<String> UNSUPPORTED_PROFILES = List.of("local",
+                                                                     "oauth2",
+                                                                     "wso2",
+                                                                     "sit",
+                                                                     "production",
+                                                                     "monitoring",
+                                                                     "metrics",
+                                                                     "security-profile-probe",
+                                                                     "unknown",
+                                                                     "default",
+                                                                     "DEV",
+                                                                     "PROD");
 
     // ==================================================
-    // Conflicting security profiles
+    // Valid standalone application startup
+    // ==================================================
+
+    @ParameterizedTest(name = "Starts application with profile: {0}")
+    @MethodSource("validStandaloneProfiles")
+    void startsApplicationWithValidStandaloneProfile(String profile,
+                                                     String expectedChain) {
+
+        assertStartupAccepted(new String[]{profile}, new String[]{"default"}, expectedChain);
+    }
+
+    static Stream<Arguments> validStandaloneProfiles() {
+
+        return Stream.of(Arguments.of("dev", LOCAL_CHAIN),
+                         Arguments.of("uat", OAUTH2_CHAIN),
+                         Arguments.of("stage", OAUTH2_CHAIN),
+                         Arguments.of("prod", OAUTH2_CHAIN),
+                         Arguments.of("test", TEST_CHAIN),
+                         Arguments.of("oauth2-test", OAUTH2_CHAIN));
+    }
+
+    // ==================================================
+    // Conflicting supported profiles
+    // ==================================================
+
+    @ParameterizedTest(name = "Rejects conflicting profiles: {0}, {1}")
+    @MethodSource("conflictingSupportedProfiles")
+    void rejectsConflictingSupportedProfiles(String firstProfile,
+                                             String secondProfile) {
+
+        assertStartupRejected(firstProfile + ", " + secondProfile,
+                              new String[]{firstProfile, secondProfile},
+                              new String[]{"default"},
+                              CONFLICTING_PROFILE_MESSAGE + firstProfile + ", " + secondProfile);
+    }
+
+    static Stream<Arguments> conflictingSupportedProfiles() {
+
+        return IntStream.range(0, SUPPORTED_PROFILES.size())
+                .boxed()
+                .flatMap(first -> IntStream.range(first + 1, SUPPORTED_PROFILES.size())
+                        .mapToObj(second -> Arguments.of(SUPPORTED_PROFILES.get(first), SUPPORTED_PROFILES.get(second))));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("multipleSupportedProfiles")
+    void rejectsMultipleSupportedProfiles(String scenario,
+                                          String[] activeProfiles) {
+
+        assertStartupRejected(scenario, activeProfiles, new String[]{"default"}, CONFLICTING_PROFILE_MESSAGE + String.join(", ", activeProfiles));
+    }
+
+    static Stream<Arguments> multipleSupportedProfiles() {
+
+        return Stream.of(Arguments.of("All deployment profiles", new String[]{"dev", "uat", "stage", "prod"}),
+                         Arguments.of("All JWT deployment profiles", new String[]{"uat", "stage", "prod"}),
+                         Arguments.of("Production with both test profiles", new String[]{"prod", "test", "oauth2-test"}),
+                         Arguments.of("All supported profiles", SUPPORTED_PROFILES.toArray(String[]::new)));
+    }
+
+    // ==================================================
+    // Unsupported standalone profiles
+    // ==================================================
+
+    @ParameterizedTest(name = "Rejects unsupported profile: {0}")
+    @MethodSource("unsupportedProfiles")
+    void rejectsUnsupportedStandaloneProfile(String profile) {
+
+        assertStartupRejected(profile, new String[]{profile}, new String[]{"default"}, UNSUPPORTED_PROFILE_MESSAGE + profile);
+    }
+
+    static Stream<String> unsupportedProfiles() {
+
+        return UNSUPPORTED_PROFILES.stream();
+    }
+
+    // ==================================================
+    // Supported and unsupported profile combinations
+    // ==================================================
+
+    @ParameterizedTest(name = "Rejects auxiliary profile: {0}, {1}")
+    @MethodSource("mixedProfileCombinations")
+    void rejectsUnsupportedProfileWithSupportedProfile(String supportedProfile,
+                                                       String unsupportedProfile) {
+
+        assertStartupRejected(supportedProfile + ", " + unsupportedProfile,
+                              new String[]{supportedProfile, unsupportedProfile},
+                              new String[]{"default"},
+                              UNSUPPORTED_PROFILE_MESSAGE + unsupportedProfile);
+    }
+
+    static Stream<Arguments> mixedProfileCombinations() {
+
+        return SUPPORTED_PROFILES.stream()
+                .flatMap(supported -> Stream.of("local", "oauth2", "wso2", "monitoring")
+                        .map(unsupported -> Arguments.of(supported, unsupported)));
+    }
+
+    // ==================================================
+    // Legacy application configurations
     // ==================================================
 
     @ParameterizedTest(name = "{0}")
-    @MethodSource("conflictingSecurityProfiles")
-    void rejectsStartupWhenSecurityProfilesConflict(String scenario,
-                                                    String[] profiles) {
+    @MethodSource("legacyProfileCombinations")
+    void rejectsLegacyProfileCombinations(String scenario,
+                                          String[] activeProfiles,
+                                          String expectedUnsupportedProfiles) {
+
+        assertStartupRejected(scenario, activeProfiles, new String[]{"default"}, UNSUPPORTED_PROFILE_MESSAGE + expectedUnsupportedProfiles);
+    }
+
+    static Stream<Arguments> legacyProfileCombinations() {
+
+        return Stream.of(Arguments.of("Legacy DEV Basic Authentication", new String[]{"dev", "local"}, "local"),
+                         Arguments.of("Legacy DEV OAuth2", new String[]{"dev", "oauth2"}, "oauth2"),
+                         Arguments.of("Legacy DEV WSO2", new String[]{"dev", "oauth2", "wso2"}, "oauth2, wso2"),
+                         Arguments.of("Legacy UAT WSO2", new String[]{"uat", "oauth2", "wso2"}, "oauth2, wso2"),
+                         Arguments.of("Legacy production WSO2", new String[]{"prod", "oauth2", "wso2"}, "oauth2, wso2"),
+                         Arguments.of("Legacy JWT integration testing", new String[]{"oauth2", "oauth2-test"}, "oauth2"),
+                         Arguments.of("All legacy authentication profiles", new String[]{"local", "oauth2", "wso2"}, "local, oauth2, wso2"));
+    }
+
+    // ==================================================
+    // Missing explicit active profile
+    // ==================================================
+
+    @Test
+    void rejectsStartupWithoutActiveProfile() {
+
+        assertStartupRejected("No explicit active profile", new String[]{}, new String[]{"default"}, REQUIRED_PROFILE_MESSAGE);
+    }
+
+    // ==================================================
+    // Default-only profile activation
+    // ==================================================
+
+    @ParameterizedTest(name = "Rejects default-only profile: {0}")
+    @MethodSource("defaultOnlyProfiles")
+    void rejectsDefaultOnlyProfile(String profile) {
+
+        assertStartupRejected("Default-only profile: " + profile, new String[]{}, new String[]{profile}, REQUIRED_PROFILE_MESSAGE);
+    }
+
+    static Stream<String> defaultOnlyProfiles() {
+
+        return Stream.concat(SUPPORTED_PROFILES.stream(), UNSUPPORTED_PROFILES.stream());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("multipleDefaultProfiles")
+    void rejectsMultipleDefaultProfiles(String scenario,
+                                        String[] defaultProfiles) {
+
+        assertStartupRejected(scenario, new String[]{}, defaultProfiles, REQUIRED_PROFILE_MESSAGE);
+    }
+
+    static Stream<Arguments> multipleDefaultProfiles() {
+
+        return Stream.of(Arguments.of("Conflicting deployment defaults", new String[]{"dev", "prod"}),
+                         Arguments.of("Conflicting test defaults", new String[]{"test", "oauth2-test"}),
+                         Arguments.of("Legacy authentication defaults", new String[]{"local", "oauth2", "wso2"}),
+                         Arguments.of("Deployment and test defaults", new String[]{"prod", "test"}),
+                         Arguments.of("Unsupported auxiliary defaults", new String[]{"monitoring", "unknown"}));
+    }
+
+    // ==================================================
+    // Active profile precedence
+    // ==================================================
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("activeProfilesWithDefaults")
+    void activeProfileOverridesDefaultProfiles(String scenario,
+                                               String activeProfile,
+                                               String[] defaultProfiles,
+                                               String expectedChain) {
+
+        assertStartupAccepted(new String[]{activeProfile}, defaultProfiles, expectedChain);
+    }
+
+    static Stream<Arguments> activeProfilesWithDefaults() {
+
+        return Stream.of(Arguments.of("DEV overrides production defaults", "dev", new String[]{"prod"}, LOCAL_CHAIN),
+                         Arguments.of("UAT overrides development defaults", "uat", new String[]{"dev"}, OAUTH2_CHAIN),
+                         Arguments.of("STAGE overrides test defaults", "stage", new String[]{"test"}, OAUTH2_CHAIN),
+                         Arguments.of("PROD overrides Basic Auth defaults", "prod", new String[]{"dev", "local"}, OAUTH2_CHAIN),
+                         Arguments.of("PROD overrides conflicting defaults", "prod", new String[]{"dev", "test", "oauth2-test"}, OAUTH2_CHAIN),
+                         Arguments.of("TEST overrides production defaults", "test", new String[]{"prod"}, TEST_CHAIN),
+                         Arguments.of("JWT test overrides deployment defaults", "oauth2-test", new String[]{"uat", "stage", "prod"}, OAUTH2_CHAIN),
+                         Arguments.of("UAT overrides unsupported defaults", "uat", new String[]{"monitoring", "unknown"}, OAUTH2_CHAIN));
+    }
+
+    // ==================================================
+    // Validation precedence
+    // ==================================================
+
+    @Test
+    void unsupportedProfileRejectionTakesPrecedenceOverConflict() {
+
+        assertStartupRejected("Unsupported profile takes precedence",
+                              new String[]{"dev", "prod", "local"},
+                              new String[]{"default"},
+                              UNSUPPORTED_PROFILE_MESSAGE + "local");
+    }
+
+    @Test
+    void validDefaultCannotBypassConflictingActiveProfiles() {
+
+        assertStartupRejected("Valid default with conflicting active profiles",
+                              new String[]{"prod", "test"},
+                              new String[]{"uat"},
+                              CONFLICTING_PROFILE_MESSAGE + "prod, test");
+    }
+
+    @Test
+    void validDefaultCannotBypassUnsupportedActiveProfile() {
+
+        assertStartupRejected("Valid default with unsupported active profile",
+                              new String[]{"unknown"},
+                              new String[]{"prod"},
+                              UNSUPPORTED_PROFILE_MESSAGE + "unknown");
+    }
+
+    // ==================================================
+    // Startup assertions
+    // ==================================================
+
+    private static void assertStartupAccepted(String[] activeProfiles,
+                                              String[] defaultProfiles,
+                                              String expectedChain) {
+
+        INFRASTRUCTURE_INITIALIZATIONS.set(0);
+
+        try (var context = startApplication(activeProfiles, defaultProfiles)) {
+
+            assertThat(context.isActive()).as("Application context must be active")
+                    .isTrue();
+
+            assertThat(context.getEnvironment()
+                    .getActiveProfiles()).containsExactly(activeProfiles);
+
+            assertThat(context.getBeansOfType(SecurityFilterChain.class)).containsOnlyKeys(expectedChain);
+
+            boolean basicAuthentication = LOCAL_CHAIN.equals(expectedChain);
+
+            assertThat(context.containsBean("localUserDetailsService")).isEqualTo(basicAuthentication);
+
+            assertThat(context.containsBean("localPasswordEncoder")).isEqualTo(basicAuthentication);
+
+            assertThat(INFRASTRUCTURE_INITIALIZATIONS.get()).as("Web server factory must initialize exactly once")
+                    .isEqualTo(1);
+        }
+    }
+
+    private static void assertStartupRejected(String scenario,
+                                              String[] activeProfiles,
+                                              String[] defaultProfiles,
+                                              String expectedMessage) {
 
         INFRASTRUCTURE_INITIALIZATIONS.set(0);
 
         Throwable failure = catchThrowable(() -> {
-            try (var context = startApplication(profiles)) {
+            try (var context = startApplication(activeProfiles, defaultProfiles)) {
+
                 // Unexpected successful startup.
             }
         });
@@ -66,156 +335,20 @@ public class SecurityProfileStartupIntegrationTests {
         assertThat(failure).as("Application startup must fail: %s", scenario)
                 .isNotNull();
 
-        assertThat(rootCause(failure)).isInstanceOf(IllegalStateException.class)
-                .hasMessage(CONFLICTING_PROFILES_MESSAGE);
+        assertThat(rootCause(failure)).as("Startup rejection reason: %s", scenario)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage(expectedMessage);
 
-        assertThat(INFRASTRUCTURE_INITIALIZATIONS.get()).as("Web server factory must not be initialized")
+        assertThat(INFRASTRUCTURE_INITIALIZATIONS.get()).as("Web server factory must not initialize: %s", scenario)
                 .isZero();
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("conflictingDefaultProfiles")
-    void rejectsConflictingDefaultProfilesBeforeInfrastructureInitialization(String scenario,
-                                                                             String[] defaultProfiles) {
-
-        INFRASTRUCTURE_INITIALIZATIONS.set(0);
-
-        Throwable failure = catchThrowable(() -> {
-            try (var context = startApplicationWithDefaults(new String[]{}, defaultProfiles)) {
-
-                // Unexpected successful startup.
-            }
-        });
-
-        assertThat(failure).as("Conflicting default profiles must reject startup: %s", scenario)
-                .isNotNull();
-
-        assertThat(rootCause(failure)).isInstanceOf(IllegalStateException.class)
-                .hasMessage(CONFLICTING_PROFILES_MESSAGE);
-
-        assertThat(INFRASTRUCTURE_INITIALIZATIONS.get()).isZero();
-    }
-
-    static Stream<Arguments> conflictingDefaultProfiles() {
-
-        return Stream.of(Arguments.of("DP01 - Default local and test", new String[]{"local", "test"}),
-                         Arguments.of("DP02 - Default local and OAuth2", new String[]{"local", "oauth2"}),
-                         Arguments.of("DP03 - Default test and OAuth2", new String[]{"test", "oauth2"}),
-                         Arguments.of("DP04 - All default security profiles", new String[]{"local", "test", "oauth2"}));
-    }
-
-    @Test
-    void activeSecurityProfileOverridesConflictingDefaultProfiles() {
-
-        try (var context = startApplicationWithDefaults(new String[]{"oauth2"}, new String[]{"local", "test"})) {
-
-            assertThat(context.isActive()).isTrue();
-
-            assertThat(context.getBeansOfType(SecurityFilterChain.class)).containsOnlyKeys(OAUTH2_CHAIN);
-
-            assertThat(context.containsBean("localUserDetailsService")).isFalse();
-
-            assertThat(context.containsBean("localPasswordEncoder")).isFalse();
-        }
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("validDefaultProfiles")
-    void startsApplicationWithValidDefaultSecurityProfile(String scenario,
-                                                          String[] defaultProfiles,
-                                                          String expectedChain) {
-
-        try (var context = startApplicationWithDefaults(new String[]{}, defaultProfiles)) {
-
-            assertThat(context.isActive()).as("Application must start: %s", scenario)
-                    .isTrue();
-
-            assertThat(context.getEnvironment()
-                    .getActiveProfiles()).isEmpty();
-
-            assertThat(context.getBeansOfType(SecurityFilterChain.class)).containsOnlyKeys(expectedChain);
-        }
-    }
-
-    static Stream<Arguments> validDefaultProfiles() {
-
-        return Stream.of(Arguments.of("VD01 - Default local", new String[]{"local"}, LOCAL_CHAIN),
-                         Arguments.of("VD02 - Default test", new String[]{"test"}, TEST_CHAIN),
-                         Arguments.of("VD03 - Default OAuth2", new String[]{"oauth2"}, OAUTH2_CHAIN),
-                         Arguments.of("VD04 - Default auxiliary profile", new String[]{"oauth2-test"}, DENY_ALL_CHAIN));
-    }
-
-    @Test
-    void initializesInfrastructureWhenSecurityProfilesAreValid() {
-
-        INFRASTRUCTURE_INITIALIZATIONS.set(0);
-
-        try (var context = startApplication("local")) {
-
-            assertThat(context.isActive()).isTrue();
-
-            assertThat(INFRASTRUCTURE_INITIALIZATIONS.get()).isEqualTo(1);
-        }
-    }
-
-    static Stream<Arguments> conflictingSecurityProfiles() {
-
-        return Stream.of(Arguments.of("SR01 - Local and test", new String[]{"local", "test"}),
-                         Arguments.of("SR02 - Local and OAuth2", new String[]{"local", "oauth2"}),
-                         Arguments.of("SR03 - Test and OAuth2", new String[]{"test", "oauth2"}),
-                         Arguments.of("SR04 - All security profiles", new String[]{"local", "test", "oauth2"}));
-    }
-
-    // ==================================================
-    // Valid security profile combinations
-    // ==================================================
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("validSecurityProfiles")
-    void startsApplicationWithExpectedSecurityProfile(String scenario,
-                                                      String[] profiles,
-                                                      String expectedChain) {
-
-        try (var context = startApplication(profiles)) {
-
-            assertThat(context.isActive()).as("Application context must be active: %s", scenario)
-                    .isTrue();
-
-            assertThat(context.getEnvironment()
-                    .getActiveProfiles()).containsExactlyInAnyOrder(profiles);
-
-            assertThat(context.getBeansOfType(SecurityFilterChain.class)).containsOnlyKeys(expectedChain);
-
-            boolean localAuthenticationEnabled = LOCAL_CHAIN.equals(expectedChain);
-
-            assertThat(context.containsBean("localUserDetailsService")).isEqualTo(localAuthenticationEnabled);
-
-            assertThat(context.containsBean("localPasswordEncoder")).isEqualTo(localAuthenticationEnabled);
-        }
-    }
-
-    static Stream<Arguments> validSecurityProfiles() {
-
-        return Stream.of(Arguments.of("SR05 - No security profile", new String[]{}, DENY_ALL_CHAIN),
-                         Arguments.of("SR06 - Local only", new String[]{"local"}, LOCAL_CHAIN),
-                         Arguments.of("SR07 - Test only", new String[]{"test"}, TEST_CHAIN),
-                         Arguments.of("SR08 - OAuth2 only", new String[]{"oauth2"}, OAUTH2_CHAIN),
-                         Arguments.of("SR09 - Auxiliary profile only", new String[]{"oauth2-test"}, DENY_ALL_CHAIN),
-                         Arguments.of("SR10 - OAuth2 with auxiliary profile", new String[]{"oauth2", "oauth2-test"}, OAUTH2_CHAIN),
-                         Arguments.of("SR11 - Unknown deployment profile", new String[]{"production"}, DENY_ALL_CHAIN));
     }
 
     // ==================================================
     // Application startup support
     // ==================================================
 
-    private static ConfigurableApplicationContext startApplication(String... profiles) {
-
-        return startApplicationWithDefaults(profiles, new String[]{"default"});
-    }
-
-    private static ConfigurableApplicationContext startApplicationWithDefaults(String[] activeProfiles,
-                                                                               String[] defaultProfiles) {
+    private static ConfigurableApplicationContext startApplication(String[] activeProfiles,
+                                                                   String[] defaultProfiles) {
 
         return new SpringApplicationBuilder(StartupTestConfiguration.class).web(WebApplicationType.SERVLET)
                 .bannerMode(Banner.Mode.OFF)
@@ -260,7 +393,7 @@ public class SecurityProfileStartupIntegrationTests {
             var factory = new TomcatServletWebServerFactory();
 
             factory.setPort(0);
-            factory.setAddress(java.net.InetAddress.getLoopbackAddress());
+            factory.setAddress(InetAddress.getLoopbackAddress());
 
             return factory;
         }

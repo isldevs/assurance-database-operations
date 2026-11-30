@@ -1,18 +1,21 @@
 package com.company.assurance.dbops.security;
 
+import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockServletContext;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -53,6 +56,7 @@ public class SecurityProfileIntegrationTests {
 
     private static final String PROJECTS_URL = "/api/v1/projects";
     private static final String HEALTH_URL = "/actuator/health";
+    private static final String INFO_URL = "/actuator/info";
 
     private static final String LOCAL_USERNAME = "security-profile-user";
     private static final String LOCAL_PASSWORD = "test-only-password";
@@ -62,60 +66,57 @@ public class SecurityProfileIntegrationTests {
     private static final String OAUTH2_CHAIN = "oauth2SecurityFilterChain";
     private static final String DENY_ALL_CHAIN = "denyAllSecurityFilterChain";
 
+    private static final List<String> SUPPORTED_PROFILES = List.of("dev", "uat", "stage", "prod", "test", "oauth2-test");
+
     // ==================================================
-    // Security profile matrix
+    // Standalone security profile matrix
     // ==================================================
 
-    @ParameterizedTest(name = "{0}")
+    @ParameterizedTest(name = "Security filter chain for: {0}")
     @MethodSource("securityProfileMatrix")
-    void activatesExpectedSecurityFilterChain(String scenario,
-                                              String[] profiles,
-                                              String expectedChain,
-                                              boolean conflicting) throws Exception {
+    void activatesExpectedSecurityFilterChain(String profile,
+                                              String expectedChain) {
 
-        try (var context = createContext(profiles)) {
+        try (var context = createContext(profile)) {
+
+            executeProfileGuard(context);
 
             assertThat(context.getBeansOfType(SecurityFilterChain.class)).containsOnlyKeys(expectedChain);
 
-            if (conflicting) {
+            boolean basicAuthentication = LOCAL_CHAIN.equals(expectedChain);
 
-                assertThatThrownBy(() -> executeProfileGuard(context)).isInstanceOf(IllegalStateException.class)
-                        .hasMessage("Conflicting security profiles");
+            assertThat(context.containsBean("localUserDetailsService")).isEqualTo(basicAuthentication);
 
-            } else {
-
-                executeProfileGuard(context);
-            }
+            assertThat(context.containsBean("localPasswordEncoder")).isEqualTo(basicAuthentication);
         }
     }
 
     static Stream<Arguments> securityProfileMatrix() {
 
-        return Stream.of(Arguments.of("SP01 - No security profile", new String[]{}, DENY_ALL_CHAIN, false),
-                         Arguments.of("SP02 - Local only", new String[]{"local"}, LOCAL_CHAIN, false),
-                         Arguments.of("SP03 - Test only", new String[]{"test"}, TEST_CHAIN, false),
-                         Arguments.of("SP04 - OAuth2 only", new String[]{"oauth2"}, OAUTH2_CHAIN, false),
-                         Arguments.of("SP05 - Local and test", new String[]{"local", "test"}, DENY_ALL_CHAIN, true),
-                         Arguments.of("SP06 - Local and OAuth2", new String[]{"local", "oauth2"}, DENY_ALL_CHAIN, true),
-                         Arguments.of("SP07 - Test and OAuth2", new String[]{"test", "oauth2"}, DENY_ALL_CHAIN, true),
-                         Arguments.of("SP08 - All security profiles", new String[]{"local", "test", "oauth2"}, DENY_ALL_CHAIN, true),
-                         Arguments.of("SP09 - Auxiliary OAuth2 test profile only", new String[]{"oauth2-test"}, DENY_ALL_CHAIN, false),
-                         Arguments.of("SP10 - OAuth2 with auxiliary test profile", new String[]{"oauth2", "oauth2-test"}, OAUTH2_CHAIN, false),
-                         Arguments.of("SP11 - Unknown deployment profile", new String[]{"production"}, DENY_ALL_CHAIN, false));
+        return Stream.of(Arguments.of("dev", LOCAL_CHAIN),
+                         Arguments.of("uat", OAUTH2_CHAIN),
+                         Arguments.of("stage", OAUTH2_CHAIN),
+                         Arguments.of("prod", OAUTH2_CHAIN),
+                         Arguments.of("test", TEST_CHAIN),
+                         Arguments.of("oauth2-test", OAUTH2_CHAIN));
     }
 
     // ==================================================
-    // Local security profile
+    // Development Basic Authentication
     // ==================================================
 
     @Test
-    void localProfileEnablesBasicAuthentication() throws Exception {
+    void developmentEnablesOnlyBasicAuthentication() {
 
-        try (var context = createContext("local")) {
+        try (var context = createContext("dev")) {
+
+            executeProfileGuard(context);
 
             assertThat(hasFilter(context, LOCAL_CHAIN, BasicAuthenticationFilter.class)).isTrue();
 
             assertThat(hasFilter(context, LOCAL_CHAIN, BearerTokenAuthenticationFilter.class)).isFalse();
+
+            assertThat(hasFilter(context, LOCAL_CHAIN, UsernamePasswordAuthenticationFilter.class)).isFalse();
 
             assertThat(context.getBeansOfType(UserDetailsService.class)).containsOnlyKeys("localUserDetailsService");
 
@@ -124,9 +125,9 @@ public class SecurityProfileIntegrationTests {
     }
 
     @Test
-    void localProfileRejectsUnauthenticatedRequest() throws Exception {
+    void developmentRejectsUnauthenticatedRequest() throws Exception {
 
-        try (var context = createContext("local")) {
+        try (var context = createContext("dev")) {
 
             createMockMvc(context).perform(get(PROJECTS_URL))
                     .andExpect(status().isUnauthorized())
@@ -135,9 +136,9 @@ public class SecurityProfileIntegrationTests {
     }
 
     @Test
-    void localProfileAcceptsValidBasicCredentials() throws Exception {
+    void developmentAcceptsValidBasicCredentials() throws Exception {
 
-        try (var context = createContext("local")) {
+        try (var context = createContext("dev")) {
 
             createMockMvc(context).perform(get(PROJECTS_URL).with(httpBasic(LOCAL_USERNAME, LOCAL_PASSWORD)))
                     .andExpect(status().isOk());
@@ -145,9 +146,9 @@ public class SecurityProfileIntegrationTests {
     }
 
     @Test
-    void localProfileRejectsInvalidBasicCredentials() throws Exception {
+    void developmentRejectsInvalidBasicCredentials() throws Exception {
 
-        try (var context = createContext("local")) {
+        try (var context = createContext("dev")) {
 
             createMockMvc(context).perform(get(PROJECTS_URL).with(httpBasic(LOCAL_USERNAME, "invalid-password")))
                     .andExpect(status().isUnauthorized());
@@ -155,37 +156,54 @@ public class SecurityProfileIntegrationTests {
     }
 
     @Test
-    void localProfileAllowsAuthenticatedProjectCreation() throws Exception {
+    void developmentRejectsBearerAuthentication() throws Exception {
 
-        try (var context = createContext("local")) {
+        try (var context = createContext("dev")) {
+
+            createMockMvc(context).perform(get(PROJECTS_URL).header(HttpHeaders.AUTHORIZATION, "Bearer invalid-token"))
+                    .andExpect(status().isUnauthorized());
+
+            verifyNoInteractions(context.getBean(JwtDecoder.class));
+        }
+    }
+
+    @Test
+    void developmentAllowsAuthenticatedProjectCreation() throws Exception {
+
+        try (var context = createContext("dev")) {
 
             createMockMvc(context).perform(post(PROJECTS_URL).with(httpBasic(LOCAL_USERNAME, LOCAL_PASSWORD)))
                     .andExpect(status().isCreated());
         }
     }
 
-    @Test
-    void localProfileAllowsPublicHealthEndpoint() throws Exception {
+    @ParameterizedTest(name = "DEV public endpoint: {0}")
+    @ValueSource(strings = {HEALTH_URL, INFO_URL})
+    void developmentAllowsPublicActuatorEndpoints(String endpoint) throws Exception {
 
-        try (var context = createContext("local")) {
+        try (var context = createContext("dev")) {
 
-            createMockMvc(context).perform(get(HEALTH_URL))
+            createMockMvc(context).perform(get(endpoint))
                     .andExpect(status().isOk());
         }
     }
 
     // ==================================================
-    // Test security profile
+    // Test authentication isolation
     // ==================================================
 
     @Test
-    void testProfileDoesNotEnableBasicOrBearerAuthentication() {
+    void testProfileDisablesExternalAuthenticationMechanisms() {
 
         try (var context = createContext("test")) {
+
+            executeProfileGuard(context);
 
             assertThat(hasFilter(context, TEST_CHAIN, BasicAuthenticationFilter.class)).isFalse();
 
             assertThat(hasFilter(context, TEST_CHAIN, BearerTokenAuthenticationFilter.class)).isFalse();
+
+            assertThat(hasFilter(context, TEST_CHAIN, UsernamePasswordAuthenticationFilter.class)).isFalse();
 
             assertThat(context.containsBean("localUserDetailsService")).isFalse();
 
@@ -214,7 +232,19 @@ public class SecurityProfileIntegrationTests {
     }
 
     @Test
-    void testProfileAcceptsTestAuthentication() throws Exception {
+    void testProfileRejectsBearerAuthentication() throws Exception {
+
+        try (var context = createContext("test")) {
+
+            createMockMvc(context).perform(get(PROJECTS_URL).header(HttpHeaders.AUTHORIZATION, "Bearer invalid-token"))
+                    .andExpect(status().isUnauthorized());
+
+            verifyNoInteractions(context.getBean(JwtDecoder.class));
+        }
+    }
+
+    @Test
+    void testProfileAcceptsInjectedTestAuthentication() throws Exception {
 
         try (var context = createContext("test")) {
 
@@ -244,13 +274,18 @@ public class SecurityProfileIntegrationTests {
     }
 
     // ==================================================
-    // OAuth2 security profile
+    // JWT authentication
     // ==================================================
 
-    @Test
-    void oauth2ProfileEnablesOnlyBearerAuthentication() {
+    @ParameterizedTest(name = "JWT authentication mechanisms: {0}")
+    @ValueSource(strings = {"uat", "stage", "prod", "oauth2-test"})
+    void jwtProfileEnablesOnlyBearerAuthentication(String profile) {
 
-        try (var context = createContext("oauth2")) {
+        try (var context = createContext(profile)) {
+
+            executeProfileGuard(context);
+
+            assertThat(context.getBeansOfType(SecurityFilterChain.class)).containsOnlyKeys(OAUTH2_CHAIN);
 
             assertThat(hasFilter(context, OAUTH2_CHAIN, BearerTokenAuthenticationFilter.class)).isTrue();
 
@@ -264,10 +299,11 @@ public class SecurityProfileIntegrationTests {
         }
     }
 
-    @Test
-    void oauth2ProfileRejectsUnauthenticatedRequest() throws Exception {
+    @ParameterizedTest(name = "JWT unauthenticated request: {0}")
+    @ValueSource(strings = {"uat", "stage", "prod", "oauth2-test"})
+    void jwtProfileRejectsUnauthenticatedRequest(String profile) throws Exception {
 
-        try (var context = createContext("oauth2")) {
+        try (var context = createContext(profile)) {
 
             createMockMvc(context).perform(get(PROJECTS_URL))
                     .andExpect(status().isUnauthorized())
@@ -275,10 +311,11 @@ public class SecurityProfileIntegrationTests {
         }
     }
 
-    @Test
-    void oauth2ProfileRejectsBasicCredentials() throws Exception {
+    @ParameterizedTest(name = "JWT rejects Basic Auth: {0}")
+    @ValueSource(strings = {"uat", "stage", "prod", "oauth2-test"})
+    void jwtProfileRejectsBasicCredentials(String profile) throws Exception {
 
-        try (var context = createContext("oauth2")) {
+        try (var context = createContext(profile)) {
 
             createMockMvc(context).perform(get(PROJECTS_URL).with(httpBasic(LOCAL_USERNAME, LOCAL_PASSWORD)))
                     .andExpect(status().isUnauthorized())
@@ -288,14 +325,70 @@ public class SecurityProfileIntegrationTests {
         }
     }
 
-    @Test
-    void oauth2ProfileAllowsPublicHealthEndpoint() throws Exception {
+    @ParameterizedTest(name = "JWT public actuator endpoints: {0}")
+    @ValueSource(strings = {"uat", "stage", "prod", "oauth2-test"})
+    void jwtProfileAllowsPublicActuatorEndpoints(String profile) throws Exception {
 
-        try (var context = createContext("oauth2")) {
+        try (var context = createContext(profile)) {
 
-            createMockMvc(context).perform(get(HEALTH_URL))
+            var mockMvc = createMockMvc(context);
+
+            mockMvc.perform(get(HEALTH_URL))
                     .andExpect(status().isOk());
+
+            mockMvc.perform(get(INFO_URL))
+                    .andExpect(status().isOk());
+
+            verifyNoInteractions(context.getBean(JwtDecoder.class));
         }
+    }
+
+    @ParameterizedTest(name = "JWT project authorization: {0}")
+    @ValueSource(strings = {"uat", "stage", "prod", "oauth2-test"})
+    void jwtProfileRequiresProjectCreateAuthority(String profile) throws Exception {
+
+        try (var context = createContext(profile)) {
+
+            createMockMvc(context).perform(post(PROJECTS_URL).with(user("authenticated-user")))
+                    .andExpect(status().isForbidden());
+        }
+    }
+
+    @ParameterizedTest(name = "JWT authorized project creation: {0}")
+    @ValueSource(strings = {"uat", "stage", "prod", "oauth2-test"})
+    void jwtProfileAllowsProjectCreationWithRequiredAuthority(String profile) throws Exception {
+
+        try (var context = createContext(profile)) {
+
+            createMockMvc(context).perform(post(PROJECTS_URL).with(user("authenticated-user").authorities(new SimpleGrantedAuthority("PROJECT_CREATE"))))
+                    .andExpect(status().isCreated());
+        }
+    }
+
+    // ==================================================
+    // Conflicting supported profiles
+    // ==================================================
+
+    @ParameterizedTest(name = "Conflicting profiles: {0}, {1}")
+    @MethodSource("conflictingSupportedProfiles")
+    void conflictingProfilesActivateDenyAllChain(String firstProfile,
+                                                 String secondProfile) {
+
+        try (var context = createContext(firstProfile, secondProfile)) {
+
+            assertThat(context.getBeansOfType(SecurityFilterChain.class)).containsOnlyKeys(DENY_ALL_CHAIN);
+
+            assertThatThrownBy(() -> executeProfileGuard(context)).isInstanceOf(IllegalStateException.class)
+                    .hasMessage("Exactly one application profile must be active. Found: " + firstProfile + ", " + secondProfile);
+        }
+    }
+
+    static Stream<Arguments> conflictingSupportedProfiles() {
+
+        return IntStream.range(0, SUPPORTED_PROFILES.size())
+                .boxed()
+                .flatMap(first -> IntStream.range(first + 1, SUPPORTED_PROFILES.size())
+                        .mapToObj(second -> Arguments.of(SUPPORTED_PROFILES.get(first), SUPPORTED_PROFILES.get(second))));
     }
 
     // ==================================================
@@ -309,6 +402,8 @@ public class SecurityProfileIntegrationTests {
 
         try (var context = createContext(profiles)) {
 
+            assertThat(context.getBeansOfType(SecurityFilterChain.class)).containsOnlyKeys(DENY_ALL_CHAIN);
+
             assertThat(hasFilter(context, DENY_ALL_CHAIN, BasicAuthenticationFilter.class)).isFalse();
 
             assertThat(hasFilter(context, DENY_ALL_CHAIN, BearerTokenAuthenticationFilter.class)).isFalse();
@@ -318,6 +413,8 @@ public class SecurityProfileIntegrationTests {
             assertThat(context.containsBean("localUserDetailsService")).isFalse();
 
             assertThat(context.containsBean("localPasswordEncoder")).isFalse();
+
+            assertThatThrownBy(() -> executeProfileGuard(context)).isInstanceOf(IllegalStateException.class);
         }
     }
 
@@ -348,25 +445,55 @@ public class SecurityProfileIntegrationTests {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("denyAllProfiles")
-    void denyAllProfileRejectsPublicHealthEndpoint(String scenario,
-                                                   String[] profiles) throws Exception {
+    void denyAllProfileRejectsPublicActuatorEndpoints(String scenario,
+                                                      String[] profiles) throws Exception {
 
         try (var context = createContext(profiles)) {
 
-            createMockMvc(context).perform(get(HEALTH_URL))
+            var mockMvc = createMockMvc(context);
+
+            mockMvc.perform(get(HEALTH_URL))
+                    .andExpect(status().isUnauthorized());
+
+            mockMvc.perform(get(INFO_URL))
                     .andExpect(status().isUnauthorized());
         }
     }
 
     static Stream<Arguments> denyAllProfiles() {
 
-        return Stream.of(Arguments.of("No security profile", new String[]{}),
-                         Arguments.of("Local and test", new String[]{"local", "test"}),
-                         Arguments.of("Local and OAuth2", new String[]{"local", "oauth2"}),
-                         Arguments.of("Test and OAuth2", new String[]{"test", "oauth2"}),
-                         Arguments.of("All security profiles", new String[]{"local", "test", "oauth2"}),
-                         Arguments.of("Auxiliary profile only", new String[]{"oauth2-test"}),
-                         Arguments.of("Unknown deployment profile", new String[]{"production"}));
+        return Stream.of(Arguments.of("No active profile", new String[]{}),
+                         Arguments.of("Development and UAT", new String[]{"dev", "uat"}),
+                         Arguments.of("UAT and stage", new String[]{"uat", "stage"}),
+                         Arguments.of("Stage and production", new String[]{"stage", "prod"}),
+                         Arguments.of("Production and test", new String[]{"prod", "test"}),
+                         Arguments.of("Development and JWT test", new String[]{"dev", "oauth2-test"}),
+                         Arguments.of("Both test profiles", new String[]{"test", "oauth2-test"}),
+                         Arguments.of("All deployment profiles", new String[]{"dev", "uat", "stage", "prod"}),
+                         Arguments.of("Legacy local profile", new String[]{"local"}),
+                         Arguments.of("Legacy OAuth2 profile", new String[]{"oauth2"}),
+                         Arguments.of("Legacy WSO2 profile", new String[]{"wso2"}),
+                         Arguments.of("Legacy development Basic Auth", new String[]{"dev", "local"}),
+                         Arguments.of("Legacy UAT WSO2", new String[]{"uat", "oauth2", "wso2"}),
+                         Arguments.of("Legacy production WSO2", new String[]{"prod", "oauth2", "wso2"}),
+                         Arguments.of("Unsupported SIT profile", new String[]{"sit"}),
+                         Arguments.of("Unsupported production alias", new String[]{"production"}),
+                         Arguments.of("Unknown auxiliary profile", new String[]{"monitoring"}));
+    }
+
+    // ==================================================
+    // Unknown profile startup protection
+    // ==================================================
+
+    @ParameterizedTest(name = "Rejects unknown profile with: {0}")
+    @ValueSource(strings = {"dev", "uat", "stage", "prod", "test", "oauth2-test"})
+    void profileGuardRejectsUnknownAuxiliaryProfile(String profile) {
+
+        try (var context = createContext(profile, "monitoring")) {
+
+            assertThatThrownBy(() -> executeProfileGuard(context)).isInstanceOf(IllegalStateException.class)
+                    .hasMessage("Unsupported application profiles: monitoring");
+        }
     }
 
     // ==================================================
@@ -384,8 +511,6 @@ public class SecurityProfileIntegrationTests {
             context.getEnvironment()
                     .setActiveProfiles(profiles);
 
-            context.getEnvironment()
-                    .setActiveProfiles(profiles);
             context.getEnvironment()
                     .setDefaultProfiles("default");
 
@@ -468,7 +593,6 @@ public class SecurityProfileIntegrationTests {
     }
 
     @RestController
-    @Profile("security-profile-probe")
     static class SecurityProbeController {
 
         @GetMapping(PROJECTS_URL)
@@ -478,9 +602,9 @@ public class SecurityProfileIntegrationTests {
         }
 
         @PostMapping(PROJECTS_URL)
-        public org.springframework.http.ResponseEntity<Map<String, Object>> createProject() {
+        public ResponseEntity<Map<String, Object>> createProject() {
 
-            return org.springframework.http.ResponseEntity.status(201)
+            return ResponseEntity.status(201)
                     .body(Map.of("success", true));
         }
 
@@ -488,6 +612,12 @@ public class SecurityProfileIntegrationTests {
         public Map<String, String> health() {
 
             return Map.of("status", "UP");
+        }
+
+        @GetMapping(INFO_URL)
+        public Map<String, String> info() {
+
+            return Map.of("application", "security-profile-test");
         }
     }
 }

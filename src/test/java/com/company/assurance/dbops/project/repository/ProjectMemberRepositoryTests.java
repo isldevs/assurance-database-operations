@@ -89,7 +89,7 @@ class ProjectMemberRepositoryTests {
         repository.insert(member);
 
         assertEquals(member,
-                     repository.findById(projectId, member.id())
+                     repository.findByProjectIdAndMemberId(projectId, member.id())
                              .orElseThrow());
     }
 
@@ -100,7 +100,7 @@ class ProjectMemberRepositoryTests {
 
         repository.insert(member);
 
-        assertTrue(repository.findById(projectId, member.id())
+        assertTrue(repository.findByProjectIdAndMemberId(projectId, member.id())
                 .isEmpty());
     }
 
@@ -161,7 +161,7 @@ class ProjectMemberRepositoryTests {
         assertTrue(repository.updateRole(projectId, member.id(), ProjectRole.DBA));
 
         assertEquals(ProjectRole.DBA,
-                     repository.findById(projectId, member.id())
+                     repository.findByProjectIdAndMemberId(projectId, member.id())
                              .orElseThrow()
                              .role());
     }
@@ -176,7 +176,7 @@ class ProjectMemberRepositoryTests {
         assertFalse(repository.updateRole(projectId, member.id(), ProjectRole.PROJECT_ADMIN));
 
         assertEquals(member,
-                     repository.findById(otherProjectId, member.id())
+                     repository.findByProjectIdAndMemberId(otherProjectId, member.id())
                              .orElseThrow());
     }
 
@@ -189,7 +189,7 @@ class ProjectMemberRepositoryTests {
 
         assertTrue(repository.updateEnabled(projectId, member.id(), false));
 
-        ProjectMember actual = repository.findById(projectId, member.id())
+        ProjectMember actual = repository.findByProjectIdAndMemberId(projectId, member.id())
                 .orElseThrow();
 
         assertFalse(actual.enabled());
@@ -207,7 +207,7 @@ class ProjectMemberRepositoryTests {
 
         assertTrue(repository.updateEnabled(projectId, member.id(), true));
 
-        assertTrue(repository.findById(projectId, member.id())
+        assertTrue(repository.findByProjectIdAndMemberId(projectId, member.id())
                 .orElseThrow()
                 .enabled());
     }
@@ -221,7 +221,7 @@ class ProjectMemberRepositoryTests {
 
         assertFalse(repository.updateEnabled(projectId, member.id(), false));
 
-        assertTrue(repository.findById(otherProjectId, member.id())
+        assertTrue(repository.findByProjectIdAndMemberId(otherProjectId, member.id())
                 .orElseThrow()
                 .enabled());
     }

@@ -63,19 +63,10 @@ spring:
     clean-disabled: true
     baseline-on-migrate: false
 
-# Operational target datasource
-# Independent of the primary metadata datasource.
+# Operational target datasources.
+# No target datasource is registered by default.
 db-operations:
-  registrations:
-    - project-code: ORACLE
-      pool:
-        maximum-pool-size: 1
-        minimum-idle: 0
-        connection-timeout-ms: 3000
-        validation-timeout-ms: 1000
-        idle-timeout-ms: 60000
-        maximum-lifetime-ms: 1800000
-        leak-detection-threshold-ms: 0
+  registrations: []
 
 # Deny all operational database targets unless explicitly approved.
 db-target-policy:

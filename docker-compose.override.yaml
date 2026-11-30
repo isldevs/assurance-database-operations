@@ -1,0 +1,19 @@
+services:
+  wso2:
+    environment:
+      WSO2_TLS_KEYSTORE_PASSWORD: ${WSO2_TLS_KEYSTORE_PASSWORD:?TLS keystore password is required}
+
+    volumes:
+      - type: bind
+        source: ${USERPROFILE}/.dbops/pki/server/wso2-tls.p12
+        target: /home/wso2carbon/wso2is-7.3.0/repository/resources/security/wso2-tls.p12
+        read_only: true
+        bind:
+          create_host_path: false
+
+      - type: bind
+        source: ${USERPROFILE}/.dbops/pki/trust/wso2-client-truststore.p12
+        target: /home/wso2carbon/wso2is-7.3.0/repository/resources/security/client-truststore.p12
+        read_only: true
+        bind:
+          create_host_path: false

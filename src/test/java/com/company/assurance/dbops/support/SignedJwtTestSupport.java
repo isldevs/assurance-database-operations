@@ -24,7 +24,8 @@ import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import com.sun.net.httpserver.HttpExchange;
-import com.sun.net.httpserver.HttpServer;
+import com.sun.net.httpserver.HttpsConfigurator;
+import com.sun.net.httpserver.HttpsServer;
 
 public abstract class SignedJwtTestSupport {
 
@@ -40,16 +41,22 @@ public abstract class SignedJwtTestSupport {
 
     private static final String UNKNOWN_KEY_ID = "unknown-test-key";
 
+    private static final String JWKS_PATH = "/.well-known/jwks.json";
+
     private static final RSAKey TRUSTED_KEY = generateKey(TRUSTED_KEY_ID);
 
     private static final RSAKey UNTRUSTED_KEY = generateKey(UNKNOWN_KEY_ID);
 
-    private static final HttpServer JWKS_SERVER = startJwksServer();
+    private static final HttpsServer JWKS_SERVER = startJwksServer();
 
-    protected static final String ISSUER = "http://127.0.0.1:" + JWKS_SERVER.getAddress()
+    protected static final String ISSUER = "https://127.0.0.1:" + JWKS_SERVER.getAddress()
             .getPort();
 
-    private static final String JWKS_URI = ISSUER + "/.well-known/jwks.json";
+    private static final String JWKS_URI = ISSUER + JWKS_PATH;
+
+    // =========================================================
+    // Dynamic OAuth2 configuration
+    // =========================================================
 
     @DynamicPropertySource
     static void configureOAuth2Properties(DynamicPropertyRegistry registry) {
@@ -61,11 +68,9 @@ public abstract class SignedJwtTestSupport {
         registry.add("spring.security.oauth2.resourceserver.jwt.audiences[0]", () -> AUDIENCE);
     }
 
-    @AfterAll
-    static void stopJwksServer() {
-
-        JWKS_SERVER.stop(0);
-    }
+    // =========================================================
+    // Dynamic datasource configuration
+    // =========================================================
 
     @DynamicPropertySource
     static void configureDataSourceProperties(DynamicPropertyRegistry registry) {
@@ -85,6 +90,16 @@ public abstract class SignedJwtTestSupport {
     }
 
     // =========================================================
+    // Server lifecycle
+    // =========================================================
+
+    @AfterAll
+    static void stopJwksServer() {
+
+        JWKS_SERVER.stop(0);
+    }
+
+    // =========================================================
     // Valid access tokens
     // =========================================================
 
@@ -94,9 +109,13 @@ public abstract class SignedJwtTestSupport {
     }
 
     protected static String validToken(String subject,
-                                       List<String> authorities) {
+                                       List<String> scopes) {
 
-        return signedToken(subject, claims -> claims.claim("authorities", authorities));
+        return signedToken(subject, claims -> {
+            if (!scopes.isEmpty()) {
+                claims.claim("scope", String.join(" ", scopes));
+            }
+        });
     }
 
     protected static String signedToken(String subject,
@@ -182,8 +201,7 @@ public abstract class SignedJwtTestSupport {
                 .audience(AUDIENCE)
                 .issueTime(Date.from(now.minusSeconds(5)))
                 .notBeforeTime(Date.from(now.minusSeconds(5)))
-                .expirationTime(Date.from(now.plusSeconds(300)))
-                .claim("authorities", List.of());
+                .expirationTime(Date.from(now.plusSeconds(300)));
     }
 
     private static String sign(JWTClaimsSet claims,
@@ -191,6 +209,7 @@ public abstract class SignedJwtTestSupport {
                                String keyId) {
 
         try {
+
             var header = new JWSHeader.Builder(JWSAlgorithm.RS256).type(JOSEObjectType.JWT)
                     .keyID(keyId)
                     .build();
@@ -212,6 +231,7 @@ public abstract class SignedJwtTestSupport {
     private static RSAKey generateKey(String keyId) {
 
         try {
+
             return new RSAKeyGenerator(2048).keyID(keyId)
                     .keyUse(KeyUse.SIGNATURE)
                     .algorithm(JWSAlgorithm.RS256)
@@ -225,18 +245,23 @@ public abstract class SignedJwtTestSupport {
     }
 
     // =========================================================
-    // Local JWKS HTTP server
+    // Local JWKS HTTPS server
     // =========================================================
 
-    private static HttpServer startJwksServer() {
+    private static HttpsServer startJwksServer() {
 
         try {
+
             var address = new InetSocketAddress("127.0.0.1",
                                                 0);
 
-            var server = HttpServer.create(address, 0);
+            var sslContext = TestTlsSupport.createServerSslContext();
 
-            server.createContext("/.well-known/jwks.json", SignedJwtTestSupport::handleJwksRequest);
+            var server = HttpsServer.create(address, 0);
+
+            server.setHttpsConfigurator(new HttpsConfigurator(sslContext));
+
+            server.createContext(JWKS_PATH, SignedJwtTestSupport::handleJwksRequest);
 
             server.start();
 
@@ -244,7 +269,7 @@ public abstract class SignedJwtTestSupport {
 
         } catch (IOException ex) {
 
-            throw new IllegalStateException("Failed to start local JWKS test server",
+            throw new IllegalStateException("Failed to start local JWKS HTTPS test server",
                                             ex);
         }
     }
@@ -252,6 +277,7 @@ public abstract class SignedJwtTestSupport {
     private static void handleJwksRequest(HttpExchange exchange) throws IOException {
 
         try {
+
             if (!"GET".equals(exchange.getRequestMethod())) {
 
                 exchange.getResponseHeaders()

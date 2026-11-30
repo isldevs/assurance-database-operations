@@ -28,3 +28,10 @@ url = "$env{WSO2_AGENT_DB_URL}"
 username = "$env{WSO2_AGENT_DB_USERNAME}"
 password = "$env{WSO2_AGENT_DB_PASSWORD}"
 driver = "org.postgresql.Driver"
+
+[keystore.tls]
+file_name = "wso2-tls.p12"
+type = "PKCS12"
+alias = "wso2-tls"
+password = "$env{WSO2_TLS_KEYSTORE_PASSWORD}"
+key_password = "$env{WSO2_TLS_KEYSTORE_PASSWORD}"

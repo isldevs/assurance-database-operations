@@ -1,0 +1,1 @@
+DROP INDEX public.ix_db_project_member_project_enabled;

@@ -54,27 +54,6 @@ public class ProjectMemberRepository {
                 .optional();
     }
 
-    public Optional<ProjectMember> findById(String projectId,
-                                            String memberId) {
-
-        return jdbcClient.sql("""
-                              SELECT id,
-                                     project_id,
-                                     user_id,
-                                     role_code,
-                                     enabled,
-                                     created_by,
-                                     created_at
-                              FROM db_project_member
-                              WHERE project_id = :projectId
-                                AND id = :memberId
-                              """)
-                .param("projectId", projectId)
-                .param("memberId", memberId)
-                .query(ROW_MAPPER)
-                .optional();
-    }
-
     public List<ProjectMember> findByProjectId(String projectId) {
 
         return jdbcClient.sql("""
