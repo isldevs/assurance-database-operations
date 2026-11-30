@@ -50,11 +50,11 @@ dependencies {
         constraintHandler.add('implementation', libs.logback.core.get()) {
             DependencyConstraint constraint -> constraint.because('Includes the fix for CVE-2026-104721')
         }
-        constraintHandler.add('testImplementation', libs.json.smart.get()) {
-            DependencyConstraint constraint -> constraint.because('Fix CVE-2026-113602 in strict JSON validation')
+        constraintHandler.add('implementation', libs.json.smart.get()) {
+            DependencyConstraint constraint -> constraint.because('Enforce the security-approved JSON Smart version across production and test classpaths')
         }
-        constraintHandler.add('testImplementation', libs.accessors.smart.get()) {
-            DependencyConstraint constraint -> constraint.because('Align with json-smart and update its transitive ASM dependency')
+        constraintHandler.add('implementation', libs.accessors.smart.get()) {
+            DependencyConstraint constraint -> constraint.because('Align with JSON Smart and its transitive ASM dependency')
         }
     }
 
@@ -70,6 +70,7 @@ dependencies {
     implementation libs.micrometer.prometheus
     implementation libs.micrometer.tracing.otel
     implementation libs.opentelemetry.exporter.otlp
+    implementation libs.spring.boot.oauth2.client
 
     runtimeOnly libs.oracle.jdbc
     runtimeOnly libs.postgresql
