@@ -26,9 +26,9 @@ Existing project configuration routes include POST /api/v1/projects, POST /api/v
 
 ## Migration rehearsal
 
-The active Flyway location is classpath:db/migration. The repository also provides database/schema/oracle/001_database_operations_schema.sql as a fresh-install design baseline. Before using Oracle for application metadata, derive its migration chain from the live PostgreSQL Flyway history and shipped repository queries. Keep Oracle migrations outside the active recursive PostgreSQL location until each profile selects exactly one dialect.
+The active Flyway location is classpath:db/migration. At bc9f2cb the tracked migration history comprises V1 through V4. The Oracle baseline path cited in DATABASE_DESIGN.md is absent from that commit. V4 explicitly references the PostgreSQL public schema. Before using Oracle for application metadata, derive its migration chain from the live PostgreSQL Flyway history and shipped repository queries. Keep Oracle migrations outside the active recursive PostgreSQL location until each profile selects exactly one dialect.
 
-1. Inventory actual applied versions, tables, columns, PK/FK types, uniqueness, defaults, indexes and ID generation. Inventory every repository query that touches these tables. Compare against the Oracle baseline and record differences.
+1. Inventory actual applied versions, tables, columns, PK/FK types, uniqueness, defaults, indexes and ID generation. Inventory every repository query that touches these tables. Use this inventory to derive Oracle equivalents and record dialect differences.
 2. Provision a disposable Oracle metadata schema isolated from every operational target. Use separate migration and runtime accounts. Record the service and schema aliases, Oracle version, JDBC driver, Flyway version and tested commit.
 3. Prove clean installation through Flyway. Restart and validate the same history. Test representative reads and writes using the runtime account. Check its effective grants and verify schema DDL is denied in the disposable environment.
 4. Rehearse upgrade on a consistent PostgreSQL snapshot containing synthetic projects, memberships and mapped datasources. Apply the Oracle migrations with the migration identity and load records in dependency order. Preserve deployed IDs and timestamps. Reconcile empty strings, booleans and generated ID high-water marks.
