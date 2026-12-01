@@ -71,25 +71,7 @@ vault:
 
 db-operations:
   maximum-total-connections: 10
-
-  registrations:
-    - project-code: ORACLE
-      data-source-code: ORACLE
-      engine: ORACLE
-      environment: UAT
-      jdbc-url: ${ORACLE_JDBC_URL}
-      username: ${ORACLE_DB_USERNAME}
-      password: ${ORACLE_DB_PASSWORD}
-      enabled: true
-
-      pool:
-        maximum-pool-size: 1
-        minimum-idle: 0
-        connection-timeout-ms: 3000
-        validation-timeout-ms: 1000
-        idle-timeout-ms: 60000
-        maximum-lifetime-ms: 1800000
-        leak-detection-threshold-ms: 0
+  registrations: []
 
 
 # ==============================================================================
@@ -98,15 +80,6 @@ db-operations:
 
 db-target-policy:
   approved-targets:
-
-    # Static Oracle registration
-    - project-code: ORACLE
-      environment: UAT
-      data-source-code: ORACLE
-      engine: ORACLE
-      jdbc-url: ${ORACLE_APPROVED_JDBC_URL}
-      non-production-confirmed: true
-
     # ==============================================================================
     # UAT
     # ==============================================================================

@@ -25,13 +25,26 @@ management:
   server:
     address: 127.0.0.1
     port: 8081
+
   endpoints:
     web:
       exposure:
         include: health,info
+
   endpoint:
     health:
       show-details: never
+      show-components: never
+
+      probes:
+        enabled: true
+
+      group:
+        liveness:
+          include: livenessState
+
+        readiness:
+          include: readinessState,db
 
 spring:
   application:

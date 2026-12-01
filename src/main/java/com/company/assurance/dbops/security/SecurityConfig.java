@@ -21,6 +21,8 @@ import com.company.assurance.dbops.security.oauth2.OAuth2AuthenticationEntryPoin
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfig {
 
+    private static final String[] PUBLIC_ACTUATOR_ENDPOINTS = {"/actuator/health", "/actuator/health/liveness", "/actuator/health/readiness", "/actuator/info"};
+
     private final CustomAuthenticationEntryPoint authenticationEntryPoint;
     private final CustomAccessDeniedHandler accessDeniedHandler;
 
@@ -40,7 +42,9 @@ public class SecurityConfig {
                 .formLogin(AbstractHttpConfigurer::disable)
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(authenticationEntryPoint)
                         .accessDeniedHandler(accessDeniedHandler))
-                .authorizeHttpRequests(auth -> auth.requestMatchers("/actuator/health", "/actuator/info")
+                .authorizeHttpRequests(auth -> auth.requestMatchers(HttpMethod.GET, PUBLIC_ACTUATOR_ENDPOINTS)
+                        .permitAll()
+                        .requestMatchers(HttpMethod.HEAD, PUBLIC_ACTUATOR_ENDPOINTS)
                         .permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/projects")
                         .hasAuthority("PROJECT_CREATE")
@@ -120,7 +124,9 @@ public class SecurityConfig {
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(oauth2AuthenticationEntryPoint)
                         .accessDeniedHandler(accessDeniedHandler))
-                .authorizeHttpRequests(auth -> auth.requestMatchers("/actuator/health", "/actuator/info")
+                .authorizeHttpRequests(auth -> auth.requestMatchers(HttpMethod.GET, PUBLIC_ACTUATOR_ENDPOINTS)
+                        .permitAll()
+                        .requestMatchers(HttpMethod.HEAD, PUBLIC_ACTUATOR_ENDPOINTS)
                         .permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/projects")
                         .hasAuthority("PROJECT_CREATE")

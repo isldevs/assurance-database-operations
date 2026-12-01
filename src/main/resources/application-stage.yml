@@ -81,14 +81,6 @@ db-operations:
 
 db-target-policy:
   approved-targets:
-    # Static Oracle registration
-    - project-code: ORACLE
-      environment: UAT
-      data-source-code: ORACLE
-      engine: ORACLE
-      jdbc-url: ${ORACLE_APPROVED_JDBC_URL}
-      non-production-confirmed: true
-
     # ==============================================================================
     # UAT
     # ==============================================================================

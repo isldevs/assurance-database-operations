@@ -57,6 +57,8 @@ public class SecurityProfileIntegrationTests {
     private static final String PROJECTS_URL = "/api/v1/projects";
     private static final String HEALTH_URL = "/actuator/health";
     private static final String INFO_URL = "/actuator/info";
+    private static final String LIVENESS_URL = "/actuator/health/liveness";
+    private static final String READINESS_URL = "/actuator/health/readiness";
 
     private static final String LOCAL_USERNAME = "security-profile-user";
     private static final String LOCAL_PASSWORD = "test-only-password";
@@ -178,7 +180,7 @@ public class SecurityProfileIntegrationTests {
     }
 
     @ParameterizedTest(name = "DEV public endpoint: {0}")
-    @ValueSource(strings = {HEALTH_URL, INFO_URL})
+    @ValueSource(strings = {HEALTH_URL, LIVENESS_URL, READINESS_URL, INFO_URL})
     void developmentAllowsPublicActuatorEndpoints(String endpoint) throws Exception {
 
         try (var context = createContext("dev")) {
@@ -333,11 +335,11 @@ public class SecurityProfileIntegrationTests {
 
             var mockMvc = createMockMvc(context);
 
-            mockMvc.perform(get(HEALTH_URL))
-                    .andExpect(status().isOk());
+            for (String endpoint : List.of(HEALTH_URL, LIVENESS_URL, READINESS_URL, INFO_URL)) {
 
-            mockMvc.perform(get(INFO_URL))
-                    .andExpect(status().isOk());
+                mockMvc.perform(get(endpoint))
+                        .andExpect(status().isOk());
+            }
 
             verifyNoInteractions(context.getBean(JwtDecoder.class));
         }
@@ -452,11 +454,11 @@ public class SecurityProfileIntegrationTests {
 
             var mockMvc = createMockMvc(context);
 
-            mockMvc.perform(get(HEALTH_URL))
-                    .andExpect(status().isUnauthorized());
+            for (String endpoint : List.of(HEALTH_URL, LIVENESS_URL, READINESS_URL, INFO_URL)) {
 
-            mockMvc.perform(get(INFO_URL))
-                    .andExpect(status().isUnauthorized());
+                mockMvc.perform(get(endpoint))
+                        .andExpect(status().isUnauthorized());
+            }
         }
     }
 
@@ -493,6 +495,22 @@ public class SecurityProfileIntegrationTests {
 
             assertThatThrownBy(() -> executeProfileGuard(context)).isInstanceOf(IllegalStateException.class)
                     .hasMessage("Unsupported application profiles: monitoring");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"dev", "uat", "stage", "prod", "oauth2-test"})
+    void rejectsAnonymousAccessToOtherActuatorEndpoints(String profile) throws Exception {
+
+        try (var context = createContext(profile)) {
+
+            var mockMvc = createMockMvc(context);
+
+            for (String endpoint : List.of("/actuator/env", "/actuator/beans", "/actuator/configprops", "/actuator/health/db")) {
+
+                mockMvc.perform(get(endpoint))
+                        .andExpect(status().isUnauthorized());
+            }
         }
     }
 
@@ -608,7 +626,7 @@ public class SecurityProfileIntegrationTests {
                     .body(Map.of("success", true));
         }
 
-        @GetMapping(HEALTH_URL)
+        @GetMapping({HEALTH_URL, LIVENESS_URL, READINESS_URL})
         public Map<String, String> health() {
 
             return Map.of("status", "UP");

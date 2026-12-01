@@ -8,29 +8,33 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotEmpty;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
+import org.springframework.validation.annotation.Validated;
 
 /**
- * 3 enabled registrations × maximum pool size 3 = 9 connections 3 Kubernetes replicas × 9 = up to
- * 27 connections
+ * Configuration for optional static operational datasource pools.
  *
- * @param maximumTotalConnections
- * @param registrations
+ * <p>An empty registration list is valid. Metadata-driven operational connections are managed
+ * independently of static registrations.
+ *
+ * <p>The connection budget applies to enabled static pools per application instance.
  */
+@Validated
 @ConfigurationProperties(prefix = "db-operations")
 public record DatabaseOperationsProperties(@DefaultValue("24") @Min(1) @Max(100) int maximumTotalConnections,
-                                           @Valid @NotEmpty List<DataSourceRegistrationProperties> registrations) {
+                                           @Valid List<DataSourceRegistrationProperties> registrations) {
 
     public DatabaseOperationsProperties {
+
         registrations = registrations == null
                 ? List.of()
                 : List.copyOf(registrations);
     }
 
     @AssertTrue(message = "Duplicate project/environment/datasource registration") public boolean isRegistrationKeysUnique() {
+
         return registrations.stream()
                 .collect(Collectors.groupingBy(registration -> List.of(normalize(registration.projectCode()),
                                                                        registration.environment() == null
@@ -44,6 +48,7 @@ public record DatabaseOperationsProperties(@DefaultValue("24") @Min(1) @Max(100)
     }
 
     @AssertTrue(message = "Enabled pools exceed maximum-total-connections") public boolean isConnectionBudgetValid() {
+
         long totalConnections = registrations.stream()
                 .filter(DataSourceRegistrationProperties::enabled)
                 .filter(registration -> registration.pool() != null)
@@ -55,6 +60,7 @@ public record DatabaseOperationsProperties(@DefaultValue("24") @Min(1) @Max(100)
     }
 
     private static String normalize(String value) {
+
         return value == null
                 ? ""
                 : value.strip()

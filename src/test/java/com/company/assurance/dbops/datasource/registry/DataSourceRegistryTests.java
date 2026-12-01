@@ -107,6 +107,38 @@ public class DataSourceRegistryTests {
         assertThrows(IllegalStateException.class, () -> registry.resolve(definition.key()));
     }
 
+    @Test
+    void acceptsEmptyStaticRegistrationsWithoutCreatingPools() {
+
+        HikariPoolFactory factory = mock(HikariPoolFactory.class);
+
+        try (var registry = new DataSourceRegistry(properties(),
+                                                   factory)) {
+
+            assertTrue(registry.keys()
+                    .isEmpty());
+            verifyNoInteractions(factory);
+        }
+    }
+
+    @Test
+    void rejectsUnknownTargetWhenRegistryIsEmpty() {
+
+        HikariPoolFactory factory = mock(HikariPoolFactory.class);
+
+        try (var registry = new DataSourceRegistry(properties(),
+                                                   factory)) {
+
+            var key = new DataSourceKey("DEMO",
+                                        Environment.UAT,
+                                        "CORE_DB");
+
+            assertThrows(UnknownDataSourceException.class, () -> registry.resolve(key));
+
+            verifyNoInteractions(factory);
+        }
+    }
+
     private static DatabaseOperationsProperties properties(DataSourceRegistrationProperties... registrations) {
         return new DatabaseOperationsProperties(24,
                                                 List.of(registrations));
