@@ -1,0 +1,4 @@
+[server]
+hostname = "localhost"
+offset = 1
+base_path = "https://localhost:9444"

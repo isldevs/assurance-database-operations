@@ -38,6 +38,18 @@ dbops:
     jwt:
       ssl-bundle: wso2
 
+  iam:
+    wso2:
+      issuer-uri: ${JWT_ISSUER_URI}
+      token-uri: ${IAM_TOKEN_URI}
+      scim-base-uri: ${IAM_SCIM_BASE_URI}
+      client-id: ${IAM_CLIENT_ID}
+      client-secret: ${IAM_CLIENT_SECRET}
+      ssl-bundle: wso2
+      connect-timeout: 3s
+      read-timeout: 5s
+      token-expiry-skew: 30s
+
 
 # ==============================================================================
 # VAULT CONFIGURATION

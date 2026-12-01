@@ -194,6 +194,50 @@ tasks.named('processResources') {
     }
 }
 
+// Exclude external IAM verification from ordinary unit tests.
+tasks.named('test', Test) {
+    exclude '**/Wso2IamLiveIntegrationTests.class'
+}
+
+// Explicitly enabled live WSO2 verification.
+tasks.register('iamLiveTest', Test) {
+    group = 'verification'
+    description = 'Runs read-only live WSO2 IAM verification.'
+
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+
+    javaLauncher = tasks.named('test', Test)
+            .flatMap { it.javaLauncher }
+
+    useJUnitPlatform()
+
+    include '**/Wso2IamLiveIntegrationTests.class'
+
+    shouldRunAfter tasks.named('test')
+
+    outputs.upToDateWhen { false }
+
+    outputs.doNotCacheIf(
+            'Live IAM verification depends on external infrastructure'
+    ) {
+        true
+    }
+
+    testLogging {
+        events 'passed', 'failed', 'skipped'
+        showStandardStreams = true
+    }
+
+    doFirst {
+        if (System.getenv('DBOPS_IAM_LIVE_TEST') != 'true') {
+            throw new GradleException(
+                    'Live IAM verification must be explicitly enabled.'
+            )
+        }
+    }
+}
+
 spotless {
     java {
         googleJavaFormat(libs.versions.google.java.format.get())
