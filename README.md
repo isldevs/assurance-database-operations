@@ -1,101 +1,280 @@
 # Assurance Database Operations
 
-## Local (project → environments → data-sources)
+Enterprise database operations service for managing projects,
+environments, operational data sources, SQL execution workflows,
+approval references, and database recovery operations.
 
-Local and production use the same approach: a real Postgres metadata database + Flyway
-migrations + `/api/v1/projects` APIs. Locally, Postgres, Oracle, and dev-only Vault run
-in Docker Compose.
+## Architecture
 
-1. Start Docker Desktop, then:
-   ```powershell
-   Copy-Item .env.example .env
-   docker compose up -d
-   ```
-2. Run the API with the local profile (password must match `.env`):
-   ```powershell
-   $env:METADATA_JDBC_URL = "jdbc:postgresql://127.0.0.1:5433/dbops"
-   $env:METADATA_DB_USERNAME = "dbops"
-   $env:METADATA_DB_PASSWORD = "change-me-app"
-   $env:ORACLE_JDBC_URL = "jdbc:oracle:thin:@//127.0.0.1:1523/dbops"
-   $env:ORACLE_DB_USERNAME = "dbops"
-   $env:ORACLE_DB_PASSWORD = "change-me-app"
-   $env:VAULT_ADDRESS = "http://127.0.0.1:8200"
-   # Use the exact value you set in .env; this is only an example placeholder.
-   $env:VAULT_TOKEN = "<your-local-vault-token>"
-   .\gradlew.bat bootRun --args="--spring.profiles.active=dev"
-   ```
-   Compose runs Vault with file-backed storage in the `vault-data` Docker volume.
-   Initialize and unseal Vault on first use, then configure the database credentials
-   before testing a project/environment datasource:
+The application separates metadata persistence from operational
+database connectivity.
 
-   1. Open `http://127.0.0.1:8200` and sign in using the value of
-      `VAULT_TOKEN` from `.env`.
-   2. Open the `secret/` KV v2 engine and create a secret at
-      `projects/WING_CORE/environments/UAT/data-sources/CORE_DB`.
-   3. Add `username` and `password` fields containing the Oracle login and its password,
-      then save. Do not put either credential in the API request or repository.
-   4. The mapping endpoint generates this `secretRef` from
-      `VAULT_SECRET_PATH`, project code, environment, and datasource code. For
-      `CORE_DB`, the mapping uses the `CORE_DB` suffix shown above.
+| Component | Technology | Responsibility |
+|---|---|---|
+| Application | Java 25, Spring Boot 4 | API and business services |
+| Metadata database | Oracle | Application metadata persistence |
+| Metadata access | JdbcClient | Repository SQL and metadata operations |
+| Schema management | Flyway | Versioned metadata migrations |
+| Operational databases | Oracle, PostgreSQL | Approved database operations |
+| Credential management | HashiCorp Vault KV v2 | Operational credentials |
+| Connection pooling | HikariCP | Managed datasource connections |
+| Authentication | Spring Security | Local Basic Auth and OAuth2 |
+| Build | Gradle Wrapper | Reproducible builds and testing |
 
-   Create the matching logical datasource first with `POST /api/v1/data-sources`:
-   ```json
-   {
-     "dataSourceCode": "CORE_DB",
-     "dataSourceName": "Core Database",
-     "engine": "ORACLE"
-   }
-   ```
-   Then map it after mapping the project's UAT environment with
-   `POST /api/v1/projects/{projectId}/data-sources`:
-   ```json
-   {
-     "environment": "UAT",
-     "dataSourceCode": "CORE_DB",
-     "schemaName": "CORE_APP",
-     "jdbcUrl": "jdbc:oracle:thin:@//127.0.0.1:1523/FREEPDB1",
-     "enabled": true
-   }
-   ```
-   Replace `CORE_APP` and the URL with the actual schema and Oracle service used by
-   your target. The generated `secretRef` selects the Vault secret; its `username`
-   and `password` fields supply the target login credentials.
-3. Demo the hierarchy:
-   ```powershell
-   # Create project
-   Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8080/api/v1/projects -ContentType application/json -Body '{"projectCode":"WING_CORE","projectName":"Core Banking Platform","ownerName":"Core Banking Team"}'
+```mermaid
+flowchart TD
+    API[Database Operations API]
+    SECURITY[Spring Security]
+    SERVICE[Application Services]
+    METADATA[Oracle Metadata]
+    APPROVAL[Target Approval Validator]
+    VAULT[HashiCorp Vault]
+    ORACLE[Oracle Operational Targets]
+    POSTGRES[PostgreSQL Operational Targets]
+    LEGACY[Legacy PostgreSQL Metadata]
 
-   # Create reusable logical data-source definitions first
-   # POST /api/v1/data-sources
-   # {"dataSourceCode":"CORE_DB","dataSourceName":"Core Database","engine":"POSTGRESQL"}
-   #
-   # Map environments, then data sources (use the returned projectId).
-   # Mapping request contains environment, dataSourceCode, jdbcUrl,
-   # and optional schemaName/enabled. Credentials come from Vault; engine comes from
-   # the logical definition.
-   # POST /api/v1/projects/{projectId}/environments
-   # POST /api/v1/projects/{projectId}/data-sources
-   # Test the target mapping with POST /api/v1/projects/{projectId}/data-sources/{mappingId}/test-connection
-   # GET  /api/v1/projects/{projectId}
-   ```
+    API --> SECURITY
+    SECURITY --> SERVICE
+    SERVICE --> METADATA
+    SERVICE --> APPROVAL
+    APPROVAL --> VAULT
+    VAULT --> ORACLE
+    VAULT --> POSTGRES
+    LEGACY -. Preserved for recovery .-> METADATA
+```
 
-Production uses the same Flyway scripts and APIs; only connection settings change
-(`METADATA_JDBC_URL`, `METADATA_DB_USERNAME`, `METADATA_DB_PASSWORD`).
+## Database boundaries
 
-## Developer guide
+Oracle is the supported application metadata engine.
 
-See [docs/DEVELOPMENT_GUIDE.md](docs/DEVELOPMENT_GUIDE.md) for the architecture overview,
-metadata-versus-target database rules, JDBC API selection, security boundaries, migrations,
-and contribution workflow.
-See [docs/DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md) for the full metadata relational
-model, target-database boundary, growth strategy, and migration compatibility guidance.
-Fresh-install SQL baselines are in `database/schema/postgresql` and `database/schema/oracle`;
-read the execution warnings in the database design document before running either script.
+Oracle and PostgreSQL remain supported operational database engines.
+
+Metadata connections must never be used to execute operational scripts.
+
+Operational connections must never receive application metadata
+Flyway migrations.
+
+The legacy PostgreSQL metadata database is preserved for migration
+verification and recovery.
+
+## Local infrastructure
+
+Local development uses Docker Compose.
+
+| Service | Local endpoint | Responsibility |
+|---|---|---|
+| Oracle | 127.0.0.1:1523 | Metadata and local Oracle targets |
+| PostgreSQL | 127.0.0.1:5433 | Local operational target and legacy metadata |
+| Vault | 127.0.0.1:8200 | Operational credential storage |
+| Application API | 127.0.0.1:8080 | REST API |
+| Management API | 127.0.0.1:8081 | Health and management endpoints |
+
+WSO2 Identity Server and its dedicated PostgreSQL database are
+independent of application metadata persistence.
+
+## Local setup
+
+### Prerequisites
+
+- JDK 25
+- Docker Desktop
+- PowerShell
+- Git
+- Gradle Wrapper included in this repository
+
+### Configure the environment
+
+For a fresh checkout only:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Do not overwrite an existing environment file.
+
+Configure the metadata datasource using environment variables:
+
+```dotenv
+METADATA_JDBC_URL=jdbc:oracle:thin:@//127.0.0.1:1523/freepdb1
+METADATA_DB_SCHEMA=DBOPS_META_RH
+METADATA_DB_USERNAME=DBOPS_APP_RH
+METADATA_DB_PASSWORD=<runtime-password>
+
+METADATA_MIGRATION_ENABLED=false
+METADATA_MIGRATION_USERNAME=DBOPS_MIG_RH[DBOPS_META_RH]
+METADATA_MIGRATION_PASSWORD=
+METADATA_MIGRATION_LOCATIONS=classpath:db/migration-oracle
+```
+
+The account names above represent the verified local migration
+rehearsal environment. Deployment environments must use their
+approved schema and account configuration.
+
+Metadata credentials and operational credentials must remain separate.
+
+Never commit the actual .env file, database passwords, Vault tokens,
+private keys, or generated backup files.
+
+### Start infrastructure
+
+```powershell
+docker compose up -d
+docker compose ps
+```
+
+For a fresh installation, provision the metadata schema, runtime
+grants, migration identity, Vault secrets, and operational accounts
+before starting the application.
+
+Docker Compose startup alone does not complete database provisioning.
+
+### Start the application
+
+```powershell
+.\scripts\run-local.ps1 -DeploymentProfile dev
+```
+
+Normal application startup must not execute Flyway migrations.
+
+Verify application health:
+
+```powershell
+Invoke-RestMethod `
+    -Uri "http://127.0.0.1:8081/actuator/health"
+```
+
+## Metadata migrations
+
+Oracle metadata migrations:
+
+```text
+src/main/resources/db/migration-oracle/
+```
+
+Legacy PostgreSQL migrations:
+
+```text
+src/main/resources/db/migration/
+```
+
+The PostgreSQL migration history is retained for compatibility,
+migration rehearsal, and relevant test configurations.
+
+Do not modify already-applied migrations.
+
+Do not combine Oracle and PostgreSQL migration locations.
+
+Schema migrations require the dedicated migration identity.
+The application runtime account must not have schema creation
+or administrative privileges.
+
+Production migration execution requires a separately approved
+deployment procedure.
+
+## Operational datasource mappings
+
+The verified local configuration contains three projects,
+three logical datasources, and seven operational mappings.
+
+| Project | Datasource | Engine | Environment |
+|---|---|---|---|
+| WING_CORE | CORE_DB | ORACLE | UAT |
+| WING_CORE | CORE_DB | ORACLE | STAGE |
+| WING_CORE | CORE_DB | ORACLE | STAGE2 |
+| WING_CORE | CORE_DB | ORACLE | STAGE3 |
+| WING_PERSONA | PERSONA_DB | ORACLE | UAT |
+| WING_PERSONA | PERSONA_DB | ORACLE | STAGE |
+| WING_PAYMENT | PAYMENT_DB | POSTGRESQL | STAGE3 |
+
+The local PAYMENT_DB target uses a dedicated PostgreSQL database:
+
+```dotenv
+STAGE3_PAYMENT_DB_JDBC_URL=jdbc:postgresql://127.0.0.1:5433/payment_db
+```
+
+Its restricted operational login is payment_app.
+
+The database owner is payment_owner, which has NOLOGIN.
+
+The original dbops database remains separate and is preserved
+for migration recovery.
+
+## Vault credentials
+
+Operational credentials are stored in Vault KV v2.
+
+The application resolves credentials using the registered
+datasource secret reference.
+
+Example:
+
+```text
+projects/WING_PAYMENT/environments/STAGE3/data-sources/PAYMENT_DB
+```
+
+Required secret fields:
+
+- username
+- password
+
+The configured approved JDBC URL must exactly match the
+persisted datasource mapping.
+
+Operational credentials must not be included in API requests,
+application logs, or source control.
+
+## Project APIs
+
+| Method | Endpoint | Responsibility |
+|---|---|---|
+| GET | /api/v1/projects | List accessible projects |
+| POST | /api/v1/projects | Create project |
+| GET | /api/v1/projects/{projectId} | Project details |
+| GET | /api/v1/projects/{projectId}/environments | List environments |
+| POST | /api/v1/projects/{projectId}/environments | Map environment |
+| GET | /api/v1/data-sources | List logical datasources |
+| POST | /api/v1/data-sources | Register logical datasource |
+| GET | /api/v1/projects/{projectId}/data-sources | List mappings |
+| POST | /api/v1/projects/{projectId}/data-sources | Map datasource |
+| POST | /api/v1/projects/{projectId}/data-sources/{mappingId}/test-connection | Verify target connectivity |
+| GET | /api/v1/projects/{projectId}/members | List project members |
+
+Project operations require authenticated identities and
+applicable project-level permissions.
+
+A successful connection test does not authorize SQL execution
+or establish schema readiness.
+
+## Local verification
+
+The metadata migration rehearsal verified:
+
+- 32 metadata tables.
+- 284 metadata columns.
+- 31 migrated or reconciled records.
+- Preservation of project and datasource identifiers.
+- Seven project memberships.
+- Seven operational datasource mappings.
+- Seven successful operational database connections.
+- Local metadata backup and restore rehearsals.
+- Project-level authentication and authorization.
+- PostgreSQL operational account authentication and database isolation.
+
+These results represent local development qualification,
+not production deployment approval.
+
+## Developer documentation
+
+- [Developer Guide](docs/DEVELOPMENT_GUIDE.md)
+- [Database Design](docs/DATABASE_DESIGN.md)
+- [Technology Decisions](docs/TECHNOLOGY_DECISIONS.md)
+- [Step 02 - Portal Contracts and Oracle Metadata](docs/STEP_02_PORTAL_AND_METADATA.md)
+
 
 ## Gradle maintenance
 
 Use the checked-in Gradle Wrapper (`.\gradlew.bat` on Windows, `./gradlew` on
-Linux/macOS) with JDK 21. The wrapper distribution is verified using its SHA-256
+Linux/macOS) with JDK 25. The wrapper distribution is verified using its SHA-256
 checksum. Dependency repositories are centralized in `settings.gradle`.
 
 - `gradle/libs.versions.toml`: plugin versions, library aliases, BOM versions,

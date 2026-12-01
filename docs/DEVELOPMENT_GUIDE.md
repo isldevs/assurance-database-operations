@@ -25,20 +25,62 @@ work. Do not imply that creating a project or approving future work executes SQL
 
 ## 2. Architecture at a glance
 
-There are two distinct database roles:
+The application separates metadata persistence from
+operational database connectivity.
 
-| Role | Current configuration | Purpose |
-|------|------------------------|---------|
-| Metadata database | Spring Boot's primary `spring.datasource` | Project, environment, data-source, and future activity metadata; Flyway migrations |
-| Operational target databases | `DataSourceRegistry` and registered Hikari pools | Explicit connections to approved project/environment/database targets |
+| Component | Implementation | Responsibility |
+|---|---|---|
+| Metadata datasource | Oracle, Spring Boot, HikariCP | Application metadata |
+| Metadata repositories | JdbcClient | Explicit metadata SQL |
+| Metadata migrations | Flyway | Versioned schema changes |
+| Target registry | DataSourceRegistry | Explicit registered target selection |
+| Connection testing | DriverManagerDataSource, JdbcTemplate | Short-lived operational connectivity tests |
+| Target approval | TargetApprovalValidator | Exact target allowlist enforcement |
+| Credential resolution | HashiCorp Vault KV v2 | Operational database credentials |
+| Project authorization | ProjectAuthorizationService | Membership and permission enforcement |
 
-The default metadata database is PostgreSQL. The target database can be Oracle or
-PostgreSQL. They are not interchangeable, and an API's default injected JDBC client
-does not automatically route to a target database.
+Oracle is the supported application metadata engine.
 
-The current target registry is populated from `db-operations.registrations` at startup.
-The central data-source metadata API stores definitions, but it does not yet dynamically
-register or refresh target pools. Treat that integration as future work.
+Oracle and PostgreSQL are supported operational database engines.
+
+The primary Spring datasource always represents application
+metadata in normal deployment profiles.
+
+The legacy PostgreSQL metadata database remains preserved for
+migration recovery and relevant integration tests.
+
+The WSO2 PostgreSQL database is independently managed and must
+not be used as the application metadata database.
+
+### Database identity separation
+
+| Identity | Local rehearsal account | Responsibility |
+|---|---|---|
+| Metadata schema owner | DBOPS_META_RH | Own metadata objects |
+| Migration proxy | DBOPS_MIG_RH | Controlled schema migration |
+| Runtime account | DBOPS_APP_RH | Explicit metadata permissions |
+| PostgreSQL operational owner | payment_owner | Own operational database |
+| PostgreSQL operational login | payment_app | Restricted target connectivity |
+
+These account names describe the verified local environment,
+not mandatory production account names.
+
+The runtime account must not receive schema migration or
+database administration privileges.
+
+### Target registration
+
+The existing target registry is populated from
+db-operations.registrations during application startup.
+
+Project datasource mappings describe environment-specific
+operational connections.
+
+Testing a mapped datasource does not automatically register
+a long-lived execution pool.
+
+Dynamic execution pool lifecycle management remains a future
+implementation responsibility.
 
 ## 3. Choosing a JDBC API and database
 
@@ -49,8 +91,7 @@ database connection.
 ### Metadata access
 
 Spring Boot auto-configures the primary `DataSource`, `JdbcClient`, and `JdbcTemplate`
-from `spring.datasource.*`. In the standard local/test application configuration, this
-is the metadata database.
+from `spring.datasource.*`. In normal deployment profiles, this is the Oracle metadata database. Test profiles may supply isolated test datasources.
 
 Inject the default `JdbcClient` into metadata repositories:
 
@@ -111,8 +152,7 @@ target. Target selection must be explicit for each operation.
 
 ### Connection testing
 
-The connection-test flow loads a project/environment datasource mapping, resolves its
-secret reference from Vault KV v2, and passes the mapping engine and URL plus Vault's
+The connection-test flow enforces project permissions, loads the scoped datasource mapping, validates target approval, resolves its secret reference from Vault KV v2, and passes the mapping engine and URL plus Vault's
 username and resolved password to `DataSourceConnectionTester`. The tester creates a target-specific
 `DriverManagerDataSource` and `JdbcTemplate` for that one connection test. It does not
 use the metadata JDBC connection and does not add the tested datasource to the long-lived
@@ -124,23 +164,44 @@ continue to be distinguished from managed execution pools.
 
 ### Vault secret references
 
-`secretRef` is a relative KV v2 secret path, not a credential and not a mount name.
-The project datasource-mapping endpoint generates it from `vault.secret-path`, project
-code, environment, and datasource code; clients do not provide `secretRef`. For example,
-the current path template and `CORE_DB` mapping for `WING_CORE/UAT` generate
-`projects/WING_CORE/environments/UAT/data-sources/CORE_DB`, requested through
-`GET /v1/secret/data/projects/WING_CORE/environments/UAT/data-sources/CORE_DB`.
-The Vault secret must contain `username` and `password` fields. In Vault UI, open
-`secret/`, create a secret at the generated relative path, add the database login
-fields, and save. The API does not accept or return the target username or password.
+secretRef is a relative KV v2 secret path, not a credential
+or mount name.
 
-Docker Compose exposes local Vault only on loopback at `127.0.0.1:8200` and stores data
-in the `vault-data` Docker volume; initialize and unseal it on first use. The local
-`VAULT_TOKEN` is a root token and must never be used for shared or production environments.
-For deployed environments, use Vault with TLS and persistent/HA storage, an
-application workload identity (not a root token), a narrowly scoped policy granting
-read access only to the required KV paths, and an enabled Vault audit device. Inject
-Vault address and token through deployment configuration, never source control.
+The application generates it from the configured secret
+path template and the project, environment, and datasource
+codes.
+
+Example:
+
+    projects/WING_PAYMENT/environments/STAGE3/data-sources/PAYMENT_DB
+
+The dev profile uses the kv mount.
+
+The corresponding local Vault API path is:
+
+    /v1/kv/data/projects/WING_PAYMENT/environments/STAGE3/data-sources/PAYMENT_DB
+
+Each secret requires username and password fields.
+
+Clients must not submit operational credentials when
+creating datasource mappings.
+
+Local Vault is exposed on loopback at 127.0.0.1:8200 and
+uses persistent Docker storage.
+
+Deployed environments require TLS, approved Vault storage
+and availability configuration, workload authentication,
+narrowly scoped access policies, and auditing.
+
+Never use a root token as the deployed application's
+Vault credential.
+
+Secret updates must preserve unrelated fields and use
+version checking where applicable.
+
+Historical secret versions require retention and
+credential rotation review after privileged credentials
+have been replaced.
 
 ### API selection guide
 
@@ -184,71 +245,350 @@ Keep responsibilities separated:
 
 ## 5. Database schema and migrations
 
-Flyway owns the metadata schema in `src/main/resources/db/migration`.
+Oracle is the authoritative application metadata engine.
 
-- Add a new versioned migration for schema changes; do not edit an already-applied
-  migration such as `V1`.
-- Use portable SQL where possible and test against PostgreSQL.
-- Add constraints and indexes that express invariants and query patterns.
-- Store secret references, not plaintext passwords.
-- Do not return JDBC URLs or credentials in API responses.
-- Keep target connection definitions separate from project/environment mappings.
+Flyway owns versioned metadata schema changes.
 
-The metadata model separates a reusable logical data-source definition from its
-project/environment-specific endpoint. The mapping references the logical definition
-with a foreign key. See [DATABASE_DESIGN.md](DATABASE_DESIGN.md) before changing these
-schema areas; avoid adding further duplicated sources of truth.
+### Migration locations
+
+| Purpose | Location |
+|---|---|
+| Oracle metadata | classpath:db/migration-oracle |
+| Legacy PostgreSQL | classpath:db/migration |
+
+Both existing migration chains contain V1 through V4.
+
+Do not modify migrations that have already been applied.
+
+Select exactly one dialect-specific migration location.
+
+Never execute metadata migrations against operational
+Oracle or PostgreSQL targets.
+
+### Runtime configuration
+
+The application metadata datasource is configured through:
+
+    METADATA_JDBC_URL
+    METADATA_DB_SCHEMA
+    METADATA_DB_USERNAME
+    METADATA_DB_PASSWORD
+
+These configuration names remain independent of the
+database engine.
+
+Normal application startup must use:
+
+    METADATA_MIGRATION_ENABLED=false
+
+The application runtime account is intentionally restricted
+to explicitly granted metadata operations.
+
+### Migration configuration
+
+The supplemental metadata-migration profile provides
+separate migration configuration.
+
+Required migration settings:
+
+    METADATA_MIGRATION_ENABLED
+    METADATA_MIGRATION_USERNAME
+    METADATA_MIGRATION_PASSWORD
+    METADATA_MIGRATION_LOCATIONS
+
+The local Oracle migration location is:
+
+    METADATA_MIGRATION_LOCATIONS=classpath:db/migration-oracle
+
+Migration credentials must remain separate from the
+application runtime credentials.
+
+Flyway clean, automatic baseline, and automatic schema
+creation must remain disabled.
+
+Production migration execution requires an independently
+approved deployment procedure.
+
+Do not enable migrations merely to resolve application
+startup or missing-table errors.
+
+### Metadata SQL policy
+
+- Test production-relevant repository SQL against Oracle.
+- Use parameter binding rather than SQL concatenation.
+- Preserve identifier compatibility and foreign-key relationships.
+- Account for Oracle empty-string and NULL semantics.
+- Preserve timestamp precision and time-zone semantics.
+- Use explicit constraints and appropriate indexes.
+- Store secret references instead of operational credentials.
+- Never return database passwords or JDBC URLs in public responses.
+
+The logical datasource catalog remains separate from each
+project/environment-specific connection mapping.
+
+See [DATABASE_DESIGN.md](DATABASE_DESIGN.md) before changing
+metadata structures or repository queries.
 
 ## 6. Security and operational rules
 
-- Production/default profiles must remain authenticated. `local` and `test` are explicit
-  demo/test profiles and currently allow unauthenticated API access.
-- Project and datasource `created_by` are derived from the authenticated Spring Security
-  principal. Only `local` and `test` may fall back to the server-configured `anonymous-user`
-  (`anonymous` and `test-user`, respectively); never send creator identity in a
-  project-create request.
-- `db_data_source` stores reusable datasource identity (`code`, `name`, engine, description,
-  enabled, and creator); project/environment mappings store endpoint and credential-reference
-  details. Create the logical datasource before mapping it to an environment. Connection tests
-  target the project/environment mapping, not the logical datasource catalog entry.
-- Use the `oauth2` profile for JWT resource-server security where configured.
-- Production target connections must be non-production and allowlisted.
-- Never log passwords, tokens, raw SQL parameter values, or sensitive customer data.
-- Do not expose internal driver exception messages to callers.
-- Creating or approving an activity must never trigger execution.
-- Long-running SQL belongs in a separate worker and durable queue, not an API request.
-- JDBC rollback is not universal recovery. Oracle DDL can implicitly commit.
-- Recovery is a separate, explicitly authorized and approved workflow.
+### Authentication profiles
+
+| Profile | Authentication | Usage |
+|---|---|---|
+| dev | Basic Authentication | Local development |
+| uat | OAuth2 JWT resource server | UAT deployment |
+| stage | OAuth2 JWT resource server | Staging deployment |
+| prod | OAuth2 JWT resource server | Production application deployment |
+| test | Explicit test authentication | Automated tests |
+| oauth2-test | JWT resource server | OAuth2 security integration tests |
+| metadata-migration | Supplemental migration configuration | Controlled metadata migration |
+
+The prod application profile does not authorize operations
+against production database targets.
+
+Unsupported authentication profile combinations must not
+provide unrestricted API access.
+
+The obsolete local and oauth2 deployment profiles are not
+the current deployment configuration.
+
+### Project authorization
+
+- Resolve the actor from the authenticated security principal.
+- Enforce project membership and applicable permissions.
+- Filter project listings according to actor access.
+- Protect project details, environment mappings, datasource
+  mappings, connection testing, and membership operations.
+- Return HTTP 401 for authentication failures.
+- Return HTTP 403 for authenticated but unauthorized access.
+- Do not trust creator identity supplied by API clients.
+
+The development Basic Authentication account does not
+automatically receive membership in every project.
+
+Enterprise IAM identity verification and eligibility checks
+must be completed before production membership management
+is enabled.
+
+### Operational target security
+
+Operational connections must resolve the exact project,
+environment, datasource code, database engine, and JDBC URL.
+
+The approved target configuration must match the stored
+mapping exactly.
+
+Validate target approval before resolving credentials and
+establishing operational connections.
+
+Use restricted database accounts and never reuse the
+metadata runtime or migration credentials.
+
+Do not grant database superuser privileges to operational
+execution accounts.
+
+The local PAYMENT_DB target uses payment_db and payment_app.
+
+The legacy dbops database is preserved for recovery and
+must not receive operational SQL execution.
+
+### Credential protection
+
+- Store operational credentials in Vault.
+- Use narrowly scoped Vault policies.
+- Never log passwords, tokens, or sensitive SQL parameters.
+- Do not expose internal database exception messages.
+- Review historical secret versions and privileged
+  credential rotation after a cutover.
+- Never commit local environment files or backup artifacts.
+
+### Execution and recovery boundaries
+
+Creating or approving an activity must never automatically
+execute SQL.
+
+Long-running database execution belongs in an explicitly
+authorized worker with durable execution state.
+
+SQL execution must enforce immutable script versions,
+approved targets, least-privilege credentials, timeouts,
+concurrency controls, and audit requirements.
+
+JDBC rollback is not a universal recovery mechanism.
+
+Oracle DDL can implicitly commit. PostgreSQL transaction
+behavior also depends on the operation being executed.
+
+Recovery must be independently authorized, approved,
+executed, and verified.
+
+A successful connection test does not authorize SQL
+execution or prove schema readiness.
 
 ## 7. Local development
 
-Use JDK 21 and the checked-in Gradle Wrapper. Follow the root README to configure `.env`
-and start Docker Compose. The API's local profile requires metadata and Oracle settings;
-do not replace missing values with empty defaults.
+### Required tools
 
-Useful commands:
+- JDK 25.
+- Checked-in Gradle Wrapper.
+- Docker Desktop.
+- PowerShell.
+- Git.
 
-```powershell
-.\gradlew.bat clean check
-.\gradlew.bat bootRun --args="--spring.profiles.active=dev"
-.\gradlew.bat integrationTest
-.\gradlew.bat dockerIntegrationTest
-```
+Configure the local environment using .env.example and
+the root README.
 
-`check` runs formatting, unit/context tests, and the configured JaCoCo coverage gate.
-The separate integration tasks require their corresponding database/container
-infrastructure.
+Do not overwrite an existing .env file.
+
+Start infrastructure:
+
+    docker compose up -d
+    docker compose ps
+
+Database account provisioning, schema migration, Vault
+initialization, and operational target setup must be
+completed separately when required.
+
+Start the application:
+
+    .\scripts\run-local.ps1 -DeploymentProfile dev
+
+Validate environment configuration without starting
+the application:
+
+    .\scripts\run-local.ps1 -DeploymentProfile dev -ValidateOnly
+
+### Health verification
+
+    Invoke-RestMethod `
+        -Uri "http://127.0.0.1:8081/actuator/health"
+
+### Build and test commands
+
+Apply source formatting:
+
+    .\gradlew.bat spotlessApply
+
+Run the standard regression suite:
+
+    .\gradlew.bat clean check integrationTest `
+        --no-configuration-cache --no-daemon
+
+Build the application artifact:
+
+    .\gradlew.bat bootJar
+
+Run Docker-specific integration tests separately:
+
+    .\gradlew.bat dockerIntegrationTest
+
+The standard check task includes the configured formatting,
+unit/context testing, and JaCoCo verification tasks.
+
+Docker-specific tests require the corresponding local
+infrastructure and test configuration.
+
+### Local security restrictions
+
+The dev profile uses Basic Authentication.
+
+Never expose the local development API publicly.
+
+Temporary changes to the local authentication identity
+must be restored after security verification.
+
+Do not enable metadata migrations during normal API startup.
 
 ## 8. Testing expectations
 
-- Unit-test business rules and invalid state transitions.
-- Test API success and error responses with MockMvc.
-- Test metadata migrations and queries on PostgreSQL for production-relevant SQL.
-- Use disposable databases for Oracle/PostgreSQL target integration tests.
-- Test that target selection resolves the exact key and never falls back to metadata.
-- Test secret resolution and verify secret values do not appear in responses or logs.
-- Test the approval/execute boundary: no SQL runs before explicit authorization.
-- Cover partial failure, cancellation, retry, and recovery once execution workflows exist.
+### Unit and API tests
+
+- Test domain invariants and invalid state transitions.
+- Test project membership and permission enforcement.
+- Verify API success and error envelopes with MockMvc.
+- Verify authentication failures return HTTP 401.
+- Verify authorization failures return HTTP 403.
+- Verify valid authorized access succeeds.
+- Test signed JWT validation in the oauth2-test profile.
+
+### Metadata persistence tests
+
+- Test production-relevant SQL against Oracle.
+- Validate the Oracle Flyway migration chain.
+- Verify constraints, indexes, and required seed records.
+- Verify runtime grants and migration account separation.
+- Preserve compatibility with the legacy PostgreSQL
+  migration chain where required by tests and recovery.
+- Do not treat H2 or PostgreSQL compatibility tests as
+  substitutes for Oracle integration tests.
+
+### Operational connectivity tests
+
+Verify that every connection resolves the exact approved
+operational target.
+
+Test positive and negative target approval scenarios.
+
+Verify that operational connections never fall back to
+the metadata datasource.
+
+Verify Vault credential resolution without exposing
+secret values.
+
+The completed local rehearsal verified seven operational
+connections across Oracle and PostgreSQL.
+
+Connection testing is not execution qualification.
+
+### Migration rehearsal utility
+
+The MetadataMigrationRehearsal utility belongs under:
+
+    src/integrationTest/java/com/company/assurance/dbops/migration/
+
+The utility must not be included in the production
+application artifact.
+
+Dedicated Gradle tasks provide explicit access:
+
+    metadataMigrationDryRun
+    metadataMigrationCommit
+    metadataMigrationVerify
+
+The dry-run mode must roll back destination changes.
+
+The commit mode requires an explicitly approved source
+snapshot fingerprint.
+
+The verify mode independently reconciles the committed
+migration data.
+
+These tasks must not execute automatically during standard
+application builds or startup.
+
+Do not rerun migration commit against an already populated
+destination.
+
+The original source and destination snapshots intentionally
+differ after the PAYMENT_DB operational target cutover.
+
+Do not rerun exact original-snapshot verification expecting
+identical records after approved configuration changes.
+
+### Future execution and recovery tests
+
+- SQL execution authorization and approval enforcement.
+- Immutable script and target binding.
+- Concurrent execution limits.
+- Statement timeout and cancellation behavior.
+- Transaction boundaries and partial failures.
+- Unknown execution outcomes.
+- Retry and idempotency policies.
+- Backup integrity and recovery qualification.
+- Execution and recovery audit completeness.
+
+Production release qualification remains separate from
+local migration and connectivity testing.
 
 ## 9. Adding a feature
 

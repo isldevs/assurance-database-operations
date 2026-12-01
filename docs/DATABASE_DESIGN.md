@@ -2,26 +2,70 @@
 
 ## 1. Purpose and database boundary
 
-This document defines the relational model for the Database Operations module before
-the next schema implementation begins.
+The Database Operations module separates application metadata
+persistence from operational database execution.
 
-The service has two different database roles:
+The service has two distinct database roles:
 
-1. **Metadata database**: stores projects, logical data sources, activity definitions,
-   immutable script versions, approval references, execution state, backup metadata,
+1. **Metadata database**: Oracle stores projects, project memberships,
+   logical data sources, activity definitions, immutable script
+   versions, approval references, execution state, backup metadata,
    recovery state, and audit events.
-2. **Target databases**: the non-production Oracle or PostgreSQL databases on which
-   approved operational scripts run.
+2. **Target databases**: Approved non-production Oracle or PostgreSQL
+   databases against which authorized operational scripts may run.
 
-Flyway migrations in this repository apply to the **metadata database only**. They must
-not create Database Operations tables on every target database. A target database may
-receive user-approved operational SQL, but it does not own the service's project,
-activity, execution, or audit records.
+Oracle is the supported application metadata engine.
 
-PostgreSQL is the current metadata database. Oracle and PostgreSQL are supported target
-engines. If Oracle metadata hosting is later required, maintain and test a separate
-Oracle metadata migration set; do not assume one dialect's migrations are portable to
-the other.
+Oracle and PostgreSQL are supported operational database engines.
+
+Flyway migrations apply exclusively to the metadata database.
+Operational databases must never receive Database Operations
+metadata migrations.
+
+The legacy PostgreSQL metadata database is retained for migration
+verification and recovery.
+
+WSO2 Identity Server and its PostgreSQL persistence are independent
+of the Database Operations metadata datasource.
+
+### Metadata account separation
+
+| Account | Responsibility |
+|---|---|
+| Metadata schema owner | Owns metadata tables, constraints, and indexes |
+| Migration identity | Executes approved metadata schema migrations |
+| Runtime identity | Performs explicitly granted metadata operations |
+| Operational identity | Connects only to approved operational targets |
+
+The verified local Oracle rehearsal uses:
+
+| Property | Value |
+|---|---|
+| Schema owner | DBOPS_META_RH |
+| Migration proxy | DBOPS_MIG_RH |
+| Migration connection identity | DBOPS_MIG_RH[DBOPS_META_RH] |
+| Runtime identity | DBOPS_APP_RH |
+| Oracle service | FREEPDB1 |
+
+The runtime identity must not inherit migration or administrative
+privileges.
+
+These account names describe the local rehearsal environment.
+Deployment accounts and privileges require environment-specific
+approval.
+
+### Operational target isolation
+
+Operational connections must:
+
+- Resolve the exact project, environment, and datasource mapping.
+- Match the registered approved JDBC URL and database engine.
+- Resolve credentials from the configured Vault secret reference.
+- Use a restricted operational account.
+- Never fall back to the metadata datasource.
+- Never use a database superuser as an execution account.
+
+A successful connection test is not authorization to execute SQL.
 
 ## 2. Design goals
 
@@ -196,36 +240,87 @@ otherwise. Failure must not automatically trigger rollback.
 
 ## 5. Physical types for PostgreSQL and Oracle
 
-Keep the same logical schema and constraints, but use dialect-specific Flyway migration
-locations. The current project has PostgreSQL metadata and Oracle/PostgreSQL target
-drivers; Oracle metadata migration support is a separate capability.
+The metadata model maintains compatible logical structures through
+separate dialect-specific Flyway migrations.
 
-| Logical type | PostgreSQL metadata | Oracle metadata |
-|--------------|---------------------|-----------------|
-| Internal ID | `UUID` | `RAW(16)` (encode/decode in repository) |
-| Human-readable code | `VARCHAR(n)` | `VARCHAR2(n CHAR)` |
-| Boolean | `BOOLEAN` | `NUMBER(1)` plus `CHECK (column IN (0, 1))` |
-| Instant | `TIMESTAMPTZ` | `TIMESTAMP(6) WITH TIME ZONE` |
-| Large SQL/text | `TEXT` | `CLOB` |
-| Large integer / byte count | `BIGINT` | `NUMBER(19)` |
-| Small integer/order | `SMALLINT` / `INTEGER` | `NUMBER(5)` / `NUMBER(10)` |
-| JSON policy details (bounded) | `JSONB` | `CLOB` with `IS JSON` constraint where supported |
+Oracle is the active application metadata engine.
+The PostgreSQL migration chain is retained for legacy compatibility,
+migration rehearsal, and relevant integration test configurations.
 
-Use native UUIDs for PostgreSQL and `RAW(16)` for Oracle if both dialects are maintained;
-do not use random human-readable strings as primary keys. Generate opaque internal IDs
-in the application and human-readable activity/execution codes using a dedicated
-sequence/number allocation strategy. Do not infer identity from timestamps.
+### Physical type mapping
 
-Recommended Flyway layout if Oracle metadata becomes a requirement:
+| Logical type | Legacy PostgreSQL | Oracle metadata |
+|---|---|---|
+| Internal ID | VARCHAR(36) | VARCHAR2(36 CHAR) |
+| Human-readable code | VARCHAR(n) | VARCHAR2(n CHAR) |
+| Boolean | BOOLEAN | BOOLEAN |
+| Timestamp with time zone | TIMESTAMPTZ | TIMESTAMP(6) WITH TIME ZONE |
+| Large SQL or text | TEXT | CLOB |
+| Large integer | BIGINT | NUMBER(19,0) |
+| Integer | INTEGER | NUMBER(10,0) |
+| Small integer | SMALLINT | NUMBER(5,0) |
+| Configuration document | TEXT | CLOB |
 
-```text
-src/main/resources/db/migration/postgresql/
-src/main/resources/db/migration/oracle/
-```
+The Oracle metadata schema uses native Boolean support provided
+by the verified Oracle 26ai environment.
 
-Select one location set from explicit metadata database configuration. Never run both
-sets against one database. Until Oracle metadata is an approved requirement, keep the
-current PostgreSQL migration location as the only supported metadata schema.
+Internal identifiers retain their existing string UUID representation.
+Migration must preserve all existing identifiers and references.
+
+Oracle numeric constraints preserve applicable PostgreSQL integer
+ranges.
+
+Oracle treats empty character strings as NULL. Migration validation
+must explicitly account for this behavior.
+
+Timestamp reconciliation must preserve instants at the supported
+database precision.
+
+Oracle conditional unique indexes reproduce applicable PostgreSQL
+nullable uniqueness behavior where required.
+
+The application must not assume that identical logical schemas
+imply identical SQL syntax or database behavior.
+
+### Flyway migration locations
+
+Oracle metadata:
+
+    src/main/resources/db/migration-oracle/
+
+Legacy PostgreSQL:
+
+    src/main/resources/db/migration/
+
+Each migration chain contains V1 through V4.
+
+Select exactly one migration location for the intended metadata
+engine.
+
+Never combine dialect-specific migration locations against one
+database.
+
+Normal application startup keeps Flyway disabled. Migration execution
+requires the dedicated migration identity and an approved procedure.
+
+### Verified local structural reconciliation
+
+| Structure | Verified count |
+|---|---:|
+| Metadata tables | 32 |
+| Metadata columns | 284 |
+| Primary keys | 32 |
+| Unique constraints | 40 |
+| Foreign keys | 46 |
+| Named check constraints | 67 |
+| Explicit indexes | 21 |
+| Native Oracle Boolean columns | 13 |
+| Oracle CLOB columns | 3 |
+| Oracle timestamp-with-time-zone columns | 49 |
+| Invalid or disabled constraints | 0 |
+
+These counts represent the completed local Oracle migration
+rehearsal, not universal compatibility certification.
 
 ## 6. Status and concurrency rules
 
@@ -317,96 +412,214 @@ early.
 
 ## 8. Migration compatibility
 
-The current fresh-install schema and application model use `db_data_source` as the
-reusable logical catalog (`code`, `name`, `engine`, description, enabled, creator).
-`db_project_env_datasource` references it through `data_source_id`; environment-specific
-URL, schema, and secret reference remain on the mapping. The API resolves the
-logical source code and engine before inserting the mapping and joins the catalog when
-reading mappings.
+The metadata model uses db_data_source as the reusable logical
+datasource catalog.
 
-Migration `V2` removes the legacy `username` column from project/environment datasource
-mappings; existing rows then obtain the username from their referenced Vault secret.
-Before applying `V2` to an existing installation, populate each referenced KV v2 secret
-with both its matching `username` and `password`, and verify the mapping's `secret_ref`
-resolves correctly. Flyway cannot transfer usernames from SQL metadata into Vault; the
-legacy column is dropped by `V2`.
+db_project_env_datasource references the logical datasource through
+data_source_id and retains environment-specific connection settings:
 
-Do not replace or edit migrations that have already been applied in a deployed database.
-If an installation has the earlier disconnected V1/V2 layout, preserve its migration
-history and create a forward-only migration to add/backfill `data_source_id`, validate
-the backfill, add the foreign key, and then remove duplicated mapping columns. Use an
-expand/backfill/contract deployment when application availability is required. Validate
-the migration both from an empty database and from the actual deployed migration version.
+- JDBC URL.
+- Schema name.
+- Vault secret reference.
+- Enabled state.
+- Connection and validation timeouts.
 
-The data-source code may be global if it represents a reusable logical database role
-(for example, `CORE_DB`). If separate teams need different logical meanings for the
-same code, add a namespace/owner and use unique `(namespace, DATA_SOURCE)` instead.
-Do not make code unique by environment unless the domain intends separate logical source
-identities.
+Credentials must not be persisted in these mapping records.
+
+### Versioned migration history
+
+| Version | Responsibility |
+|---|---|
+| V1 | Metadata schema and initial environment records |
+| V2 | Add user-scoped project membership index |
+| V3 | Optimize project membership indexing |
+| V4 | Remove redundant project membership index |
+
+Both dialect-specific migration chains must retain their applied
+migration history.
+
+Do not edit already-applied migrations.
+
+Future schema changes require new versioned migrations and
+appropriate compatibility verification.
+
+### PostgreSQL-to-Oracle metadata migration
+
+The local migration rehearsal verified:
+
+- Consistent PostgreSQL source snapshot.
+- Oracle metadata structure compatibility.
+- Dependency-ordered transactional data transfer.
+- Existing identifier preservation.
+- Project membership preservation.
+- Environment and datasource mapping preservation.
+- Vault secret reference preservation.
+- Rollback-only migration rehearsal.
+- Permanent migration commit.
+- Independent post-commit reconciliation.
+
+The migration reconciled 31 records across 32 metadata tables.
+
+The original PostgreSQL source remains preserved for recovery.
+
+### Post-migration operational configuration changes
+
+The WING_PAYMENT / STAGE3 / PAYMENT_DB mapping was deliberately
+changed after successful metadata reconciliation.
+
+Previous JDBC URL:
+
+    jdbc:postgresql://127.0.0.1:5433/dbops
+
+Updated JDBC URL:
+
+    jdbc:postgresql://127.0.0.1:5433/payment_db
+
+This separates the operational PostgreSQL target from the legacy
+metadata database.
+
+The change updates the target JDBC URL, updated timestamp, and
+row version while preserving the existing mapping identifier and
+Vault secret reference.
+
+The original migration snapshot represents the state before this
+approved local configuration change.
+
+Do not rerun the original exact-row reconciliation expecting the
+post-cutover Oracle data to remain identical to the PostgreSQL
+source.
+
+### Logical datasource identity
+
+Datasource codes are reusable logical identifiers.
+
+Do not make datasource identity unique by environment unless the
+domain explicitly requires independent logical datasource records.
 
 ## 9. Table creation ownership
 
-| Database | Tables created by this service |
-|----------|--------------------------------|
-| PostgreSQL metadata | All `db_*` service metadata tables via the PostgreSQL Flyway migrations |
-| Oracle target | No service metadata tables; only approved user scripts or native backup/recovery operations |
-| PostgreSQL target | No service metadata tables; only approved user scripts or backup/recovery operations |
+| Database | Table creation policy |
+|---|---|
+| Oracle metadata | Versioned metadata Flyway migrations only |
+| Legacy PostgreSQL metadata | Preserve existing migration history and recovery data |
+| Oracle operational target | Approved operational SQL only |
+| PostgreSQL operational target | Approved operational SQL only |
+| WSO2 PostgreSQL | Managed independently by IAM infrastructure |
 
-The worker selects a target by `(project, environment, data source)` and resolves its
-registered connection. It must not run metadata Flyway migrations against targets.
+The worker must resolve its operational target using the exact
+project, environment, and datasource mapping.
 
-## 10. Decision checklist before implementation
+Metadata migrations must never run against registered operational
+targets.
 
-- Confirm PostgreSQL is the only supported metadata engine for the first complete schema.
-- Confirm target Oracle and PostgreSQL instances never receive Database Operations
-  metadata tables.
-- Confirm whether data-source codes are globally reusable logical identifiers.
-- Confirm secret-provider reference format and credential-rotation approach.
-- Confirm activity/audit retention and backup artifact retention requirements.
-- Confirm whether execution parameters can contain sensitive values and the encryption
-  provider for snapshots.
-- Confirm approval and audit system identifiers/correlation contract with the shared
-  portal teams.
-- Confirm online migration/deployment constraints before writing the V3 migration.
+### Verified local PostgreSQL isolation
 
-After these decisions, implement the model in versioned migrations and test it against
-real PostgreSQL; add Oracle metadata DDL only if Oracle is explicitly selected as a
-metadata deployment target.
+| Property | Value |
+|---|---|
+| Container | postgres |
+| Published port | 5433 |
+| Legacy metadata database | dbops |
+| Operational database | payment_db |
+| Database owner | payment_owner |
+| Operational login | payment_app |
+| Authentication | SCRAM-SHA-256 |
+| Connection limit | 5 |
 
-## 11. Baseline create-table scripts
+The payment_owner account has NOLOGIN.
 
-The repository includes executable fresh-install baseline scripts:
+The payment_app account is not a superuser and has no database
+creation, role creation, replication, or BYPASSRLS privileges
+by the intended provisioning configuration.
 
-- `database/schema/postgresql/001_database_operations_schema.sql`
-- `database/schema/oracle/001_database_operations_schema.sql`
+Role-specific PostgreSQL authentication rules restrict payment_app
+to payment_db and require password authentication.
 
-Both create the logical model in this document with dialect-specific types and seed the
-four supported non-production environments. Run exactly one script against a dedicated
-Database Operations **metadata database**. These scripts do not install metadata tables
-on registered operational targets.
+Positive and negative authentication tests verified:
 
-Example execution:
+- Successful authentication using the correct password.
+- Rejection of an incorrect password.
+- Rejection of access to the legacy dbops database.
+- Rejection of access to postgres and template1.
+- Rejection of local connections without a password.
 
-```powershell
-# PostgreSQL: connect as the dedicated metadata schema owner.
-psql -h <host> -p <port> -U <metadata_user> -d <metadata_database> `
-  -v ON_ERROR_STOP=1 `
-  -f database/schema/postgresql/001_database_operations_schema.sql
-```
+Existing trust authentication rules for other accounts require
+separate hardening.
 
-```text
--- Oracle SQL*Plus / SQLcl: connect as the dedicated metadata schema owner,
--- then run:
-@database/schema/oracle/001_database_operations_schema.sql
-```
+The PAYMENT schema and operational DDL/DML privileges require
+separate execution-stage verification.
 
-Use a migration/deployment account with only the required schema privileges. Supply
-credentials through a protected prompt or approved secret mechanism; do not put real
-passwords in shell history or committed scripts.
+Local database isolation does not replace production infrastructure
+and network isolation requirements.
 
-These are baseline/bootstrap scripts, not replacements for the current Flyway history.
-Do not run either on a database already migrated through V1/V2: table names overlap, and
-the current V1/V2 schemas need an explicit data-preserving migration. In deployments,
-Flyway should own the selected metadata schema and a fresh-install baseline must be
-represented by the corresponding versioned migration set. Validate each script against
-the exact PostgreSQL or Oracle version used by the deployment before promoting it.
+## 10. Architecture decisions and outstanding approvals
+
+### Implemented and locally verified
+
+- Oracle application metadata persistence.
+- Separate Oracle and legacy PostgreSQL migration chains.
+- Dedicated migration and runtime database identities.
+- Metadata and operational datasource separation.
+- Project-level authorization and membership preservation.
+- Approved operational target validation.
+- Vault-based operational credential resolution.
+- Local backup and restore rehearsal.
+- PostgreSQL operational database isolation.
+- Seven successful operational datasource connections.
+
+### Outstanding decisions and qualification
+
+- Formal Portal and DBA architecture approval.
+- Production metadata migration deployment procedure.
+- Reproducible secure database provisioning for fresh installations.
+- Operational schema ownership and execution privileges.
+- Database-specific SQL execution and recovery policies.
+- Approval, audit, and identity correlation contracts.
+- Backup artifact retention and encryption policies.
+- Historical Vault secret retention and privileged credential rotation.
+- Hardening of remaining PostgreSQL trust authentication rules.
+- Production availability, capacity, and disaster recovery qualification.
+
+Local verification must not be interpreted as production approval.
+
+## 11. Schema initialization and migration execution
+
+The versioned Flyway migrations are the authoritative metadata
+schema initialization mechanism.
+
+### Oracle metadata migrations
+
+    src/main/resources/db/migration-oracle/V1__database_operations_schema.sql
+    src/main/resources/db/migration-oracle/V2__add_idx_user_scoped_project_listig.sql
+    src/main/resources/db/migration-oracle/V3__optimize_project_member_index.sql
+    src/main/resources/db/migration-oracle/V4__remove_redundant_project_member_index.sql
+
+### Legacy PostgreSQL migrations
+
+    src/main/resources/db/migration/V1__database_operations_schema.sql
+    src/main/resources/db/migration/V2__add_idx_user_scoped_project_listig.sql
+    src/main/resources/db/migration/V3__optimize_project_member_index.sql
+    src/main/resources/db/migration/V4__remove_redundant_project_member_index.sql
+
+The Oracle migration location must be selected explicitly:
+
+    METADATA_MIGRATION_LOCATIONS=classpath:db/migration-oracle
+
+Normal runtime configuration:
+
+    METADATA_MIGRATION_ENABLED=false
+
+Migration credentials must remain separate from runtime credentials.
+
+Schema creation and migration execution must use an approved
+migration identity and deployment procedure.
+
+Never execute fresh-install baseline SQL directly against an
+already initialized metadata database.
+
+Never execute metadata migrations against operational databases.
+
+Do not configure Flyway clean, automatic baseline, or automatic
+schema creation as substitutes for controlled provisioning.
+
+The production migration execution procedure must be independently
+reviewed and qualified before deployment.

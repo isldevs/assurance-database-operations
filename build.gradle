@@ -238,6 +238,67 @@ tasks.register('iamLiveTest', Test) {
     }
 }
 
+tasks.register('metadataMigrationDryRun', JavaExec) {
+    group = 'verification'
+    description = 'Rehearses metadata migration without committing.'
+
+    dependsOn tasks.named('integrationTestClasses')
+
+    classpath = sourceSets.integrationTest.runtimeClasspath
+
+    mainClass = 'com.company.assurance.dbops.migration.MetadataMigrationRehearsal'
+
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+
+    doFirst {
+        if (args) {
+            throw new GradleException('Dry run does not accept arguments')
+        }
+    }
+}
+
+tasks.register('metadataMigrationCommit', JavaExec) {
+    group = 'migration'
+    description = 'Commits an explicitly approved metadata snapshot to Oracle.'
+
+    dependsOn tasks.named('integrationTestClasses')
+
+    classpath = sourceSets.integrationTest.runtimeClasspath
+
+    mainClass = 'com.company.assurance.dbops.migration.MetadataMigrationRehearsal'
+
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+
+    args '--commit'
+
+    doFirst {
+        if (args != ['--commit']) {
+            throw new GradleException('Invalid migration commit arguments')
+        }
+    }
+}
+
+tasks.register('metadataMigrationVerify', JavaExec) {
+    group = 'verification'
+    description = 'Verifies PostgreSQL and Oracle metadata without modifications.'
+
+    dependsOn tasks.named('integrationTestClasses')
+
+    classpath = sourceSets.integrationTest.runtimeClasspath
+
+    mainClass = 'com.company.assurance.dbops.migration.MetadataMigrationRehearsal'
+
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+
+    args '--verify-only'
+
+    doFirst {
+        if (args != ['--verify-only']) {
+            throw new GradleException('Invalid migration verification arguments')
+        }
+    }
+}
+
 spotless {
     java {
         googleJavaFormat(libs.versions.google.java.format.get())
