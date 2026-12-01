@@ -5,6 +5,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
 import javax.sql.DataSource;
@@ -17,6 +18,7 @@ import org.springframework.stereotype.Component;
 import com.company.assurance.dbops.datasource.DataSourceKey;
 import com.company.assurance.dbops.datasource.registry.DataSourceRegistry;
 import com.company.assurance.dbops.datasource.registry.RegisteredDataSource;
+import com.zaxxer.hikari.HikariDataSource;
 
 @Component
 public class DataSourceStartUp implements SmartInitializingSingleton {
@@ -42,7 +44,7 @@ public class DataSourceStartUp implements SmartInitializingSingleton {
 
     private void report() {
         List<ConnectionStatus> results = new ArrayList<>();
-        results.add(checkConnection("POSTGRES", "POSTGRESQL", "UAT", true, dataSource));
+        results.add(checkMetadataConnection());
 
         registry.keys()
                 .stream()
@@ -203,5 +205,116 @@ public class DataSourceStartUp implements SmartInitializingSingleton {
                                     String reason,
                                     String sqlState,
                                     Integer errorCode) {
+    }
+
+    private ConnectionStatus checkMetadataConnection() {
+
+        long startedAt = System.nanoTime();
+        String engine = resolveConfiguredMetadataEngine();
+
+        try (Connection connection = dataSource.getConnection()) {
+
+            engine = resolveMetadataEngine(connection.getMetaData()
+                    .getDatabaseProductName());
+
+            boolean valid = connection.isValid(VALIDATION_TIMEOUT_SECONDS);
+
+            return new ConnectionStatus(engine,
+                                        "METADATA",
+                                        true,
+                                        valid,
+                                        elapsedMillis(startedAt),
+                                        valid
+                                                ? null
+                                                : "Connection validation failed",
+                                        null,
+                                        null);
+
+        } catch (SQLException ex) {
+
+            return new ConnectionStatus(engine,
+                                        "METADATA",
+                                        true,
+                                        false,
+                                        elapsedMillis(startedAt),
+                                        DataSourceErrorResolver.resolve(engine, ex),
+                                        ex.getSQLState(),
+                                        ex.getErrorCode());
+
+        } catch (RuntimeException ex) {
+
+            Throwable cause = ex.getCause();
+
+            while (cause != null) {
+
+                if (cause instanceof SQLException sqlException) {
+
+                    return new ConnectionStatus(engine,
+                                                "METADATA",
+                                                true,
+                                                false,
+                                                elapsedMillis(startedAt),
+                                                DataSourceErrorResolver.resolve(engine, sqlException),
+                                                sqlException.getSQLState(),
+                                                sqlException.getErrorCode());
+                }
+
+                cause = cause.getCause();
+            }
+
+            return new ConnectionStatus(engine,
+                                        "METADATA",
+                                        true,
+                                        false,
+                                        elapsedMillis(startedAt),
+                                        "Unexpected datasource error: " + ex.getClass()
+                                                .getSimpleName(),
+                                        null,
+                                        null);
+        }
+    }
+
+    private String resolveMetadataEngine(String productName) {
+
+        if (productName == null || productName.isBlank()) {
+            return "UNKNOWN";
+        }
+
+        return switch (productName.trim()
+                .toUpperCase(Locale.ROOT)) {
+            case "ORACLE" -> "ORACLE";
+            case "POSTGRESQL" -> "POSTGRESQL";
+            case "H2" -> "H2";
+            default -> "UNKNOWN";
+        };
+    }
+
+    private String resolveConfiguredMetadataEngine() {
+
+        if (!(dataSource instanceof HikariDataSource hikariDataSource)) {
+            return "UNKNOWN";
+        }
+
+        String jdbcUrl = hikariDataSource.getJdbcUrl();
+
+        if (jdbcUrl == null || jdbcUrl.isBlank()) {
+            return "UNKNOWN";
+        }
+
+        String normalizedUrl = jdbcUrl.toLowerCase(Locale.ROOT);
+
+        if (normalizedUrl.startsWith("jdbc:oracle:")) {
+            return "ORACLE";
+        }
+
+        if (normalizedUrl.startsWith("jdbc:postgresql:")) {
+            return "POSTGRESQL";
+        }
+
+        if (normalizedUrl.startsWith("jdbc:h2:")) {
+            return "H2";
+        }
+
+        return "UNKNOWN";
     }
 }

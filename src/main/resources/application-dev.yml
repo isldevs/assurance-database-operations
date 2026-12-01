@@ -12,6 +12,9 @@ spring:
     username: ${METADATA_DB_USERNAME}
     password: ${METADATA_DB_PASSWORD}
 
+    hikari:
+      schema: ${METADATA_DB_SCHEMA}
+
 
 # ==============================================================================
 # SECURITY CONFIGURATION

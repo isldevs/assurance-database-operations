@@ -9,6 +9,7 @@ public final class SecurityProfiles {
 
     public static final String TEST = "test";
     public static final String OAUTH2_TEST = "oauth2-test";
+    public static final String METADATA_MIGRATION = "metadata-migration";
 
     private static final String NO_LEGACY_PROFILES = "!local & !oauth2 & !wso2 & !sit & !production";
 

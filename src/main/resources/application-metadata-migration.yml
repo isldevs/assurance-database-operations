@@ -1,0 +1,30 @@
+# ==============================================================================
+# METADATA DATABASE MIGRATION
+# ==============================================================================
+# Explicit migration profile for controlled deployment operations.
+# Do not activate during normal application runtime.
+
+spring:
+  config:
+    activate:
+      on-profile: metadata-migration
+
+  flyway:
+    enabled: ${METADATA_MIGRATION_ENABLED:false}
+
+    url: ${METADATA_JDBC_URL}
+    user: ${METADATA_MIGRATION_USERNAME}
+    password: ${METADATA_MIGRATION_PASSWORD}
+
+    default-schema: ${METADATA_DB_SCHEMA}
+    schemas:
+      - ${METADATA_DB_SCHEMA}
+
+    locations: ${METADATA_MIGRATION_LOCATIONS}
+
+    validate-on-migrate: true
+    clean-disabled: true
+    baseline-on-migrate: false
+    create-schemas: false
+    fail-on-missing-locations: true
+    out-of-order: false

@@ -32,9 +32,9 @@ services:
     restart: unless-stopped
 
     environment:
-      POSTGRES_DB: dbops
-      POSTGRES_USER: dbops
-      POSTGRES_PASSWORD: ${METADATA_DB_PASSWORD:?Set METADATA_DB_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB_NAME:?Set POSTGRES_DB_NAME in .env}
+      POSTGRES_USER: ${POSTGRES_DB_USERNAME:?Set POSTGRES_DB_USERNAME in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_DB_PASSWORD:?Set POSTGRES_DB_PASSWORD in .env}
 
     ports:
       # Loopback-only access for local development.
@@ -44,7 +44,7 @@ services:
       - postgres-data:/var/lib/postgresql/data
 
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U dbops -d dbops"]
+      test: [ "CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' ]
       interval: 5s
       timeout: 3s
       retries: 10

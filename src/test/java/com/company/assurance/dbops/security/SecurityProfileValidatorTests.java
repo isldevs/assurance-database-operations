@@ -16,7 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-class SecurityProfileValidatorTests {
+public class SecurityProfileValidatorTests {
 
     private static final String REQUIRED_PROFILE_MESSAGE = "An explicit application profile is required: dev, uat, stage or prod";
 
@@ -351,6 +351,47 @@ class SecurityProfileValidatorTests {
                 .hasMessage(UNSUPPORTED_PROFILE_MESSAGE + "unknown");
 
         assertDenyAllAuthentication(environment);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"dev", "uat", "stage", "prod"})
+    void acceptsMetadataMigrationWithDeploymentProfile(String profile) {
+
+        var environment = createEnvironment(new String[]{profile, SecurityProfiles.METADATA_MIGRATION}, new String[]{"default"});
+
+        assertThatCode(() -> SecurityProfileValidator.validate(environment)).doesNotThrowAnyException();
+
+        assertThat(matches(environment, SecurityProfiles.BASIC_AUTH)).isEqualTo("dev".equals(profile));
+
+        assertThat(matches(environment, SecurityProfiles.JWT_AUTH)).isEqualTo(!"dev".equals(profile));
+    }
+
+    @Test
+    void rejectsStandaloneMetadataMigrationProfile() {
+
+        var environment = createEnvironment(new String[]{SecurityProfiles.METADATA_MIGRATION}, new String[]{"default"});
+
+        assertThatThrownBy(() -> SecurityProfileValidator.validate(environment)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Exactly one application profile");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"test", "oauth2-test"})
+    void rejectsMetadataMigrationWithTestProfile(String profile) {
+
+        var environment = createEnvironment(new String[]{profile, SecurityProfiles.METADATA_MIGRATION}, new String[]{"default"});
+
+        assertThatThrownBy(() -> SecurityProfileValidator.validate(environment)).isInstanceOf(IllegalStateException.class)
+                .hasMessage("Metadata migration requires a deployment profile");
+    }
+
+    @Test
+    void rejectsConflictingDeploymentProfilesWithMetadataMigration() {
+
+        var environment = createEnvironment(new String[]{"dev", "prod", SecurityProfiles.METADATA_MIGRATION}, new String[]{"default"});
+
+        assertThatThrownBy(() -> SecurityProfileValidator.validate(environment)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Exactly one application profile");
     }
 
     // ==================================================

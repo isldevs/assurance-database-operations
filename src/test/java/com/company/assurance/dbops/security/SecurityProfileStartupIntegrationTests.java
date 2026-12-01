@@ -287,6 +287,15 @@ public class SecurityProfileStartupIntegrationTests {
                               UNSUPPORTED_PROFILE_MESSAGE + "unknown");
     }
 
+    @Test
+    void rejectsMetadataMigrationDuringWebStartup() {
+
+        assertStartupRejected("Metadata migration during web startup",
+                              new String[]{"dev", SecurityProfiles.METADATA_MIGRATION},
+                              new String[]{"default"},
+                              "Metadata migration requires a non-web application context");
+    }
+
     // ==================================================
     // Startup assertions
     // ==================================================

@@ -87,6 +87,7 @@ public abstract class SignedJwtTestSupport {
 
         registry.add("spring.flyway.enabled", () -> true);
         registry.add("spring.flyway.clean-disabled", () -> true);
+        registry.add("spring.flyway.locations", () -> "classpath:db/migration");
     }
 
     // =========================================================

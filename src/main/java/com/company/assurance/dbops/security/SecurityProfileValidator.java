@@ -33,6 +33,7 @@ public final class SecurityProfileValidator {
         var unsupportedProfiles = activeProfiles.stream()
                 .filter(profile -> !DEPLOYMENT_PROFILES.contains(profile))
                 .filter(profile -> !TEST_PROFILES.contains(profile))
+                .filter(profile -> !SecurityProfiles.METADATA_MIGRATION.equals(profile))
                 .toList();
 
         if (!unsupportedProfiles.isEmpty()) {
@@ -40,9 +41,20 @@ public final class SecurityProfileValidator {
             throw new IllegalStateException("Unsupported application profiles: " + String.join(", ", unsupportedProfiles));
         }
 
-        if (activeProfiles.size() != 1) {
+        var primaryProfiles = activeProfiles.stream()
+                .filter(profile -> !SecurityProfiles.METADATA_MIGRATION.equals(profile))
+                .toList();
+
+        if (primaryProfiles.size() != 1) {
 
             throw new IllegalStateException("Exactly one application profile must be active. Found: " + String.join(", ", activeProfiles));
+        }
+
+        boolean migrationProfileActive = activeProfiles.contains(SecurityProfiles.METADATA_MIGRATION);
+
+        if (migrationProfileActive && !DEPLOYMENT_PROFILES.contains(primaryProfiles.getFirst())) {
+
+            throw new IllegalStateException("Metadata migration requires a deployment profile");
         }
     }
 

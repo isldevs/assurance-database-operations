@@ -11,6 +11,7 @@ spring:
 
   flyway:
     enabled: true
+    locations: classpath:db/migration
 
 vault:
   address: http://127.0.0.1:8200

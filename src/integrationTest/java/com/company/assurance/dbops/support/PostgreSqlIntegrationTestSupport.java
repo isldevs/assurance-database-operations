@@ -58,5 +58,7 @@ public abstract class PostgreSqlIntegrationTestSupport {
         registry.add("spring.flyway.password", POSTGRES::getPassword);
 
         registry.add("spring.flyway.clean-disabled", () -> true);
+
+        registry.add("spring.flyway.locations", () -> "classpath:db/migration");
     }
 }
