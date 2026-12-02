@@ -33,7 +33,7 @@ operational database connectivity.
 | Metadata datasource | Oracle, Spring Boot, HikariCP | Application metadata |
 | Metadata repositories | JdbcClient | Explicit metadata SQL |
 | Metadata migrations | Flyway | Versioned schema changes |
-| Target registry | DataSourceRegistry | Explicit registered target selection |
+| Static target registry | DataSourceRegistry | Optional static registrations; empty in normal deployment |
 | Connection testing | DriverManagerDataSource, JdbcTemplate | Short-lived operational connectivity tests |
 | Target approval | TargetApprovalValidator | Exact target allowlist enforcement |
 | Credential resolution | HashiCorp Vault KV v2 | Operational database credentials |
@@ -68,19 +68,23 @@ not mandatory production account names.
 The runtime account must not receive schema migration or
 database administration privileges.
 
-### Target registration
+### Operational datasource resolution
 
-The existing target registry is populated from
-db-operations.registrations during application startup.
+Normal deployment profiles use empty static registrations.
 
-Project datasource mappings describe environment-specific
-operational connections.
+Project datasource mappings are persisted in Oracle metadata.
+Target approval is independent of datasource registration.
 
-Testing a mapped datasource does not automatically register
-a long-lived execution pool.
+Connection testing resolves an authorized mapping, validates
+the target, retrieves Vault credentials, and opens a
+short-lived JDBC connection.
 
-Dynamic execution pool lifecycle management remains a future
-implementation responsibility.
+DataSourceRegistry remains available for explicitly configured
+static registrations but is not used by normal mapped
+connection testing.
+
+Dynamic execution connection lifecycle management remains
+a later implementation responsibility.
 
 ## 3. Choosing a JDBC API and database
 
@@ -124,31 +128,19 @@ approval references, execution history, and audit records.
 
 ### Target access
 
-For an already registered operational target, select the key explicitly and use the
-`DataSource` returned by the registry:
+Operational targets must be selected using an explicit
+project, environment, and datasource mapping.
 
-```java
-DataSourceKey key = new DataSourceKey(projectCode, environment, dataSourceCode);
-RegisteredDataSource target = dataSourceRegistry.resolve(key);
+Do not use the static registry as the normal metadata-driven
+target resolution mechanism.
 
-JdbcTemplate targetJdbc = new JdbcTemplate(target.dataSource());
-List<Map<String, Object>> rows =
-        targetJdbc.queryForList("SELECT status FROM permitted_table WHERE id = ?", id);
-```
+Never use the primary metadata JdbcClient or JdbcTemplate
+to execute operational SQL.
 
-The `DataSourceKey` is `(projectCode, environment, dataSourceCode)`. The registry only
-resolves registrations that were loaded and approved at startup. An unknown key fails;
-do not silently fall back to the metadata database or another target.
-
-To use `JdbcClient` for a selected target, bind a client to the selected datasource:
-
-```java
-JdbcClient targetJdbcClient = JdbcClient.create(target.dataSource());
-```
-
-Do not inject the default `JdbcClient` or `JdbcTemplate` into target-execution code and
-assume it will route based on project context. Do not add a global primary bean per
-target. Target selection must be explicit for each operation.
+Future SQL execution workers require a separately qualified
+connection lifecycle with authorization, target approval,
+credential resolution, concurrency limits, timeouts,
+and resource cleanup.
 
 ### Connection testing
 
@@ -210,7 +202,7 @@ have been replaced.
 | Metadata CRUD and metadata joins | `JdbcClient` | Primary metadata datasource |
 | Metadata batch, streaming, or low-level callbacks | `JdbcTemplate` | Primary metadata datasource |
 | Target connection test | `JdbcTemplate` / JDBC | Short-lived datasource built from the selected project/environment mapping |
-| Target SQL execution | `JdbcTemplate` / JDBC in the worker | Registry-resolved target datasource |
+| Target SQL execution | `JdbcTemplate` / JDBC in the worker | Authorized metadata-resolved target (future execution lifecycle) |
 | Script syntax/policy validation | SQL parser and policy service | No target connection unless a controlled check requires one |
 | Engine-specific backup/restore | Approved native database tools | Explicit target and backup storage |
 

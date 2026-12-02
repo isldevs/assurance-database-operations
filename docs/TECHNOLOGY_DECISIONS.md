@@ -15,7 +15,7 @@
 | Build | Gradle Wrapper, version catalog, dependency locking | Reproducible dependency management |
 | Metadata persistence | Oracle, Flyway, JdbcClient | Portal architecture alignment and explicit SQL |
 | Operational databases | Oracle and PostgreSQL | Approved multi-engine database operations |
-| Target selection | DataSourceRegistry and TargetApprovalValidator | Explicit target identity and approval enforcement |
+| Target selection | Metadata mappings and TargetApprovalValidator | Authorized target resolution and approval enforcement |
 | Connection pooling | HikariCP | Controlled connection lifecycle |
 | Connection testing | DriverManagerDataSource and JdbcTemplate | Isolated short-lived target validation |
 | Credential management | HashiCorp Vault KV v2 | Operational credential separation |
@@ -225,43 +225,28 @@ concurrency, worker throughput, and backup I/O—not choosing between `JdbcClien
 
 ## 6. Two datasource roles (important architecture)
 
-This project intentionally uses **two different database roles**:
-
 | Role | Technology | Purpose |
-|------|------------|---------|
-| **Metadata DB** | Oracle + Spring datasource + JdbcClient | Store projects, envs, datasource mappings, later activities |
-| **Target DBs** | Custom `DataSourceRegistry` + Hikari pools | Connect to UAT/STAGE Oracle/Postgres operational databases |
+|---|---|---|
+| Metadata database | Oracle, HikariCP, JdbcClient | Mandatory application persistence |
+| Operational databases | Metadata mappings, Vault, JDBC | Authorized on-demand connectivity |
 
-### Why not one Spring Boot datasource only?
-Spring Boot’s default model is **one primary datasource**.  
-Our business model is:
+Normal deployment profiles contain zero static operational pools.
 
-```text
-Project WING_CORE
- ├─ UAT
- │   ├─ CORE_DB
- │   └─ PERSONA_DB
- └─ STAGE
-     ├─ CORE_DB
-     └─ REPORTING_DB
-```
+The logical target key remains:
 
-So we need **many target pools**, keyed by `(projectCode, environment, dataSourceCode)`.
+    (projectCode, environment, dataSourceCode)
 
-### Example key
-```text
-WING_CORE + UAT   + CORE_DB  → pool A
-WING_CORE + STAGE + CORE_DB  → pool B   (same code, different environment/target)
-```
+Target approval is independent of datasource registration.
 
-### Compared to alternatives
+Connection testing uses DriverManagerDataSource and JdbcTemplate
+without creating a persistent operational pool.
 
-| Approach | Pros | Cons | Fit? |
-|----------|------|------|------|
-| **Custom registry + Hikari** | Exact control, budgets, approval checks | More code than Boot auto-config | **Yes** |
-| AbstractRoutingDataSource | Built-in routing | Awkward for many dynamic targets + lifecycle | Partial |
-| Short-lived target connection | Suitable for isolated connection tests | Connection setup overhead | Connection testing only |
-| Single shared DB user for all targets | Easy | Breaks isolation and least privilege | No |
+The retained static registry is not the normal operational
+target resolution mechanism.
+
+Dynamic SQL execution pool lifecycle, concurrency budgets,
+credential rotation, and connection eviction require separate
+implementation and qualification.
 
 ---
 
@@ -272,9 +257,9 @@ WING_CORE + STAGE + CORE_DB  → pool B   (same code, different environment/targ
 - Fast get/return of connections; low overhead.
 - Supports metrics (Micrometer) used in this project.
 
-### Example settings used in target pools
+### Optional static pool settings
 - Small `maximumPoolSize` per target (e.g. 3)
-- Global budget via `db-operations.maximum-total-connections`
+- Static pool budget via `db-operations.maximum-total-connections`; does not limit future dynamic connection concurrency
 - Read-only advisory flag for controlled operations
 - Driver timeouts for Oracle / PostgreSQL
 
@@ -669,7 +654,7 @@ verification remain separate requirements.
 | Simple metadata CRUD aligned to Flyway | **JdbcClient** |
 | Very complex analytical SQL | Consider **jOOQ** |
 | Large entity-heavy admin domain | Consider **JPA** for that bounded context only |
-| Many target DBs per project/env | Keep **DataSourceRegistry + Hikari** |
+| Many target DBs per project/env | Metadata-driven target resolution with a bounded execution connection lifecycle |
 | Blocking SQL workers + Tomcat API | Keep **JDBC** (not R2DBC) |
 | Local/prod schema parity | Keep **Oracle + Flyway** |
 

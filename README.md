@@ -17,7 +17,7 @@ database connectivity.
 | Schema management | Flyway | Versioned metadata migrations |
 | Operational databases | Oracle, PostgreSQL | Approved database operations |
 | Credential management | HashiCorp Vault KV v2 | Operational credentials |
-| Connection pooling | HikariCP | Managed datasource connections |
+| Connection pooling | HikariCP | Primary metadata connection pool |
 | Authentication | Spring Security | Local Basic Auth and OAuth2 |
 | Build | Gradle Wrapper | Reproducible builds and testing |
 
@@ -40,8 +40,22 @@ flowchart TD
     APPROVAL --> VAULT
     VAULT --> ORACLE
     VAULT --> POSTGRES
-    LEGACY -. Preserved for recovery .-> METADATA
+    LEGACY -. Preserved for recovery [Optional] .-> METADATA
 ```
+
+### Runtime datasource strategy
+
+Normal deployment profiles contain zero static operational
+datasource registrations.
+
+Oracle metadata is the mandatory startup dependency.
+Operational Oracle and PostgreSQL connections are acquired
+on demand through authorized project mappings, target approval,
+and Vault credential resolution.
+
+Connection tests do not create persistent operational pools.
+Dynamic SQL execution connection lifecycle management remains
+a later implementation responsibility.
 
 ## Database boundaries
 

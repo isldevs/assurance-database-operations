@@ -5,8 +5,12 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 
 /**
- * Primary {@code spring.datasource} is the metadata database (projects / envs / sources). Target
- * operational databases remain owned by {@code DataSourceRegistry}, not Boot's single DS.
+ * Database Operations application entry point.
+ *
+ * <p>The primary Spring datasource provides mandatory metadata database connectivity.
+ *
+ * <p>Operational datasources are resolved from authorized project mappings, validated against
+ * approved targets, and accessed on demand using Vault-managed credentials.
  */
 @ConfigurationPropertiesScan
 @SpringBootApplication

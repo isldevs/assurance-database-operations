@@ -340,6 +340,29 @@ project-scoped API operations.
 Restore temporary local authentication configuration
 after testing.
 
+### Metadata-only startup verification
+
+Expected startup report:
+
+    ORACLE [UP] METADATA
+    Total: 1 | Connected: 1 | Unavailable: 0
+    Operational targets: ON_DEMAND
+
+Verify all three management health endpoints:
+
+    GET /actuator/health
+    GET /actuator/health/liveness
+    GET /actuator/health/readiness
+
+Liveness checks application lifecycle state.
+Readiness includes the mandatory metadata datasource.
+
+Operational target connectivity is verified independently
+through authorized project-scoped connection-test requests.
+
+Do not rerun the historical migration utility against the
+populated and subsequently updated Oracle destination.
+
 ## 12. Operational PostgreSQL isolation
 
 The original PAYMENT_DB operational mapping pointed

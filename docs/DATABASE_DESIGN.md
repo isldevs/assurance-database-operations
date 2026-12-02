@@ -67,6 +67,20 @@ Operational connections must:
 
 A successful connection test is not authorization to execute SQL.
 
+### Operational connection lifecycle
+
+Normal application startup establishes mandatory metadata
+database connectivity without opening static operational pools.
+
+Operational datasource mappings are persisted independently
+of connection pools.
+
+An approved mapping does not imply an open connection or
+continuous monitoring of the target.
+
+Operational connectivity is verified on demand using the
+authorized project-scoped connection-testing API.
+
 ## 2. Design goals
 
 - Normalize configuration and lifecycle records; avoid copying credentials into

@@ -549,3 +549,192 @@ The migration utility is excluded from the production artifact.
 Docker-specific integration testing, comprehensive secret scanning,
 formal Portal and DBA acceptance, and production deployment
 qualification remain pending.
+
+## Step 02.14 - Metadata-driven operational connectivity
+
+Verification date: 2026-12-02
+
+Implementation checkpoint:
+
+    f4207235403124c77f23f2d863bbd460d8cea91d
+
+### Architecture decisions
+
+- Mandatory Oracle metadata connectivity during startup.
+- Zero static operational registrations in normal deployment profiles.
+- Independent operational target approval.
+- Seven approved targets in DEV, UAT, and STAGE.
+- Empty production target approval policy.
+- On-demand JDBC connectivity using Vault credentials.
+- Static registry infrastructure retained for compatibility.
+- Dynamic execution connection lifecycle deferred to a later step.
+
+### Runtime evidence
+
+| Verification | Result |
+|---|---|
+| Docker Compose configuration | PASS |
+| DEV environment validation | 16 required, 0 missing |
+| UAT environment validation | 22 required, 0 missing |
+| STAGE environment validation | 22 required, 0 missing |
+| Obsolete Oracle assignments removed | 3 |
+| Metadata failure detection | PASS |
+| Metadata failure duration | 30580 ms |
+| Oracle failure code | 12541 |
+| Metadata connectivity recovery | PASS |
+| Recovery connection duration | 512 ms |
+| WSO2 authentication | PASS |
+| Anonymous API access | HTTP 401 |
+| Authorized project inventory | 3 projects |
+| Overall application health | UP |
+| Liveness | UP |
+| Readiness | UP |
+| Targeted regression | PASS |
+| Targeted regression duration | 1m 34s |
+| Targeted regression exit code | 0 |
+
+### Operational connectivity
+
+| Project | Environment | Datasource | Engine | Duration | Result |
+|---|---|---|---|---:|---|
+| WING_CORE | UAT | CORE_DB | ORACLE | 146 ms | PASS |
+| WING_CORE | STAGE | CORE_DB | ORACLE | 65 ms | PASS |
+| WING_CORE | STAGE2 | CORE_DB | ORACLE | 61 ms | PASS |
+| WING_CORE | STAGE3 | CORE_DB | ORACLE | 62 ms | PASS |
+| WING_PERSONA | UAT | PERSONA_DB | ORACLE | 60 ms | PASS |
+| WING_PERSONA | STAGE | PERSONA_DB | ORACLE | 65 ms | PASS |
+| WING_PAYMENT | STAGE3 | PAYMENT_DB | POSTGRESQL | 170 ms | PASS |
+
+- Expected targets: 7
+- Connected targets: 7
+- Unavailable targets: 0
+- Connection success rate: 100%
+- Average connection-test duration: 89.9 ms
+- Post-connection health verification: PASS
+
+These results describe local connectivity rehearsal, not
+production performance or SQL execution qualification.
+
+### Outstanding qualification
+
+- Final full regression and production artifact verification.
+- Negative startup process termination and port-release evidence.
+- Docker-tagged test applicability and execution.
+- Comprehensive secret scanning and credential rotation review.
+- Temporary authentication and membership reconciliation.
+- Formal Portal and DBA architecture approval.
+- Production migration runner and recovery qualification.
+- Enterprise IAM integration qualification.
+- Operational SQL execution and rollback qualification.
+
+The December 2 evidence supplements the historical migration
+and recovery evidence recorded on December 1.
+
+Local implementation completion does not constitute production
+deployment approval.
+
+## Step 02.14.7 - Final qualification evidence
+
+Verification date: 2026-12-02
+
+### Final regression
+
+| Verification | Result |
+|---|---|
+| Gradle build | PASS |
+| Gradle build duration | 1m 54s |
+| Total verification duration | 3m 02s |
+| Build exit code | 0 |
+| Gradle tasks executed | 17/17 |
+| Unit and context tests passed | 1563 |
+| Integration tests discovered | 21 |
+| Integration tests passed | 17 |
+| Integration tests skipped | 4 |
+| Total tests discovered | 1584 |
+| Total tests passed | 1580 |
+| Total failures | 0 |
+| Total errors | 0 |
+| Spotless verification | PASS |
+| JaCoCo coverage gate | PASS |
+
+### JaCoCo coverage
+
+| Metric | Coverage |
+|---|---:|
+| Instruction | 89.44% |
+| Branch | 78.63% |
+| Line | 88.75% |
+| Complexity | 77.39% |
+| Method | 91.42% |
+| Class | 96.15% |
+
+The repository-wide minimum coverage threshold is 60%.
+
+### Production artifact verification
+
+Artifact:
+
+    assurance-database-operations-0.0.1-SNAPSHOT.jar
+
+Artifact size: 47.42 MB
+
+SHA-256:
+
+    C30CAFFDF020FCC53D362525E8F0DD47009C0712CCA7C9DE87710E56D6A9F7D4
+
+| Verification | Result |
+|---|---|
+| Oracle migration files | 4 |
+| PostgreSQL migration files | 4 |
+| Migration rehearsal utility classes | 0 |
+| Test class candidates | 0 |
+| Sensitive filename candidates | 0 |
+| Missing required entries | 0 |
+| Artifact verification | PASS |
+
+### Configuration and repository verification
+
+| Verification | Result |
+|---|---|
+| Obsolete local Oracle assignments removed | 3 |
+| Docker Compose configuration | PASS |
+| DEV configuration validation | PASS |
+| UAT configuration validation | PASS |
+| STAGE configuration validation | PASS |
+| Architecture documentation update | PASS |
+| Git whitespace validation | PASS |
+| Actual .env ignored and untracked | PASS |
+| Operational connectivity | 7/7 PASS |
+| Post-connection application health | PASS |
+| Expected changed files | 8 |
+| Unexpected changed files | 0 |
+
+### Qualification limitations
+
+- Four integration tests were skipped. Their identities and
+  applicability must be recorded separately.
+- No direct Docker tag declarations were found in the
+  integration test source search.
+- Dedicated Docker lifecycle qualification is not established.
+- The repository contains one candidate test TLS keystore:
+  src/test/resources/tls/oauth2-test.p12.
+- Filename inspection is not comprehensive secret scanning.
+- Negative startup process termination and port-release
+  evidence remain outstanding.
+- Temporary authentication and project membership changes
+  require reconciliation.
+- Formal Portal, DBA, and security approval remains pending.
+- Production migration and recovery qualification remains pending.
+
+### Technical conclusion
+
+The local Oracle metadata implementation, metadata-driven
+operational connectivity, configuration cleanup, regression
+build, and production artifact inspection have passed.
+
+The recorded evidence supports local technical implementation
+completion, subject to final repository review and acceptance
+of the documented qualification limitations.
+
+Formal production deployment approval remains outside this
+local technical conclusion.
