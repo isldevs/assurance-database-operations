@@ -1,15 +1,38 @@
+
 [versions]
+
+# Primary application platform
 spring-boot = "4.1.2"
-# Security overrides: review when upgrading Spring Boot's BOM.
-opentelemetry = "1.67.0" # GHSA-ccrj-gw8r-854m
+
+# Security-related dependency overrides.
+# Review against the Spring Boot BOM and published security
+# advisories whenever the primary platform is upgraded.
+
+# CVE-2026-118259 / GHSA-ccrj-gw8r-854m
+# Fixed in 1.67.0.
+opentelemetry = "1.67.0"
+
+# CVE-2026-110879 / GHSA-m8xf-2cr7-77ph
+# Fixed in Jackson 3.1.8 on the 3.1 release line.
 jackson = "3.1.8"
-logback = "1.6.7" # Includes CVE-2026-104721 fix.
-json-smart = "2.6.1" # CVE-2026-113602; also updates ASM transitively.
+
+# CVE-2026-104721
+# Fixed in Logback 1.6.5.
+# Keep Classic and Core aligned.
+logback = "1.6.7"
+
+# CVE-2026-113602
+# Affects JSON Smart versions through 2.6.0.
+# Keep JSON Smart and Accessors Smart aligned.
+json-smart = "2.6.1"
+
+# Test dependencies
 json = "20260814"
+
+# Build and code quality tooling
 jacoco = "0.8.14"
 spotless = "7.2.1"
 google-java-format = "1.28.0"
-palantir-java-format = "2.80.0"
 
 [libraries]
 spring-boot-bom = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot" }

@@ -32,7 +32,6 @@ com.squareup.okhttp3:okhttp-jvm:5.5.0=integrationTestRuntimeClasspath,production
 com.squareup.okhttp3:okhttp:5.5.0=integrationTestRuntimeClasspath,productionRuntimeClasspath,runtimeClasspath,testRuntimeClasspath
 com.squareup.okio:okio-jvm:3.18.1=integrationTestRuntimeClasspath,productionRuntimeClasspath,runtimeClasspath,testRuntimeClasspath
 com.squareup.okio:okio:3.18.1=integrationTestRuntimeClasspath,productionRuntimeClasspath,runtimeClasspath,testRuntimeClasspath
-com.vaadin.external.google:android-json:0.0.20131108.vaadin1=integrationTestCompileClasspath,integrationTestRuntimeClasspath,testCompileClasspath,testRuntimeClasspath
 com.zaxxer:HikariCP:7.0.2=compileClasspath,integrationTestCompileClasspath,integrationTestRuntimeClasspath,productionRuntimeClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
 commons-codec:commons-codec:1.21.0=integrationTestCompileClasspath,integrationTestRuntimeClasspath
 commons-io:commons-io:2.20.0=integrationTestCompileClasspath,integrationTestRuntimeClasspath

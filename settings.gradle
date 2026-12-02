@@ -1,13 +1,18 @@
+
 pluginManagement {
     repositories {
-        // Resolve published build plugins through approved repositories.
+        // Centralized repositories for Gradle plugin resolution.
         mavenCentral()
         gradlePluginPortal()
     }
 }
 
 dependencyResolutionManagement {
+    // Prevent projects and plugins from adding dependency repositories.
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+
     repositories {
+        // Centralized repository for application and test dependencies.
         mavenCentral()
     }
 }

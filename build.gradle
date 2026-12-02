@@ -33,28 +33,45 @@ sourceSets {
 configurations {
     integrationTestImplementation.extendsFrom testImplementation
     integrationTestRuntimeOnly.extendsFrom testRuntimeOnly
+
+    testImplementation {
+        // Use one JSON implementation across unit and integration tests.
+        // JSONassert uses the explicitly declared org.json dependency.
+        exclude group: 'com.vaadin.external.google', module: 'android-json'
+    }
 }
 
 dependencies {
-    implementation platform(libs.spring.boot.bom)
-    implementation platform(libs.opentelemetry.bom)
-    implementation platform(libs.jackson.bom)
+    // Primary dependency management platform.
+    implementation(platform(libs.spring.boot.bom))
 
-    // VA fixes: use patched versions from libs.versions.toml for libraries brought in by starters.
-    // implementation = application and tests; testImplementation = tests only.
-    // Constraints change versions without adding libraries. Remove when Boot supplies fixed versions.
+    // Security-related BOM overrides.
+    implementation(platform(libs.opentelemetry.bom)) {
+        because('CVE-2026-118259: use the patched OpenTelemetry release')
+    }
+
+    implementation(platform(libs.jackson.bom)) {
+        because('CVE-2026-110879: use the patched Jackson 3.1 release')
+    }
+
+    // Security constraints for transitive dependencies.
+    // Review these constraints whenever Spring Boot is upgraded.
     constraints { DependencyConstraintHandler constraintHandler ->
         constraintHandler.add('implementation', libs.logback.classic.get()) {
-            DependencyConstraint constraint -> constraint.because('Keep Logback aligned with the security-patched core module')
+            DependencyConstraint constraint ->
+                constraint.because('CVE-2026-104721: use patched Logback Classic')
         }
         constraintHandler.add('implementation', libs.logback.core.get()) {
-            DependencyConstraint constraint -> constraint.because('Includes the fix for CVE-2026-104721')
+            DependencyConstraint constraint ->
+                constraint.because('Keep Logback Core aligned with Logback Classic')
         }
         constraintHandler.add('implementation', libs.json.smart.get()) {
-            DependencyConstraint constraint -> constraint.because('Enforce the security-approved JSON Smart version across production and test classpaths')
+            DependencyConstraint constraint ->
+                constraint.because('CVE-2026-113602: avoid affected JSON Smart versions')
         }
         constraintHandler.add('implementation', libs.accessors.smart.get()) {
-            DependencyConstraint constraint -> constraint.because('Align with JSON Smart and its transitive ASM dependency')
+            DependencyConstraint constraint ->
+                constraint.because('Keep Accessors Smart aligned with JSON Smart')
         }
     }
 
@@ -75,20 +92,21 @@ dependencies {
     runtimeOnly libs.oracle.jdbc
     runtimeOnly libs.postgresql
 
-    testImplementation(libs.spring.boot.test) {
-        // JSON assert uses the maintained org.json implementation instead.
-        exclude group: 'com.vaadin.external.google', module: 'android-json'
-    }
-    testImplementation libs.json
-    testImplementation libs.spring.security.test
+    testImplementation libs.spring.boot.test
     testImplementation libs.spring.boot.webmvc.test
-    // Let Boot's BOM align JUnit with the Spring Test version.
+    testImplementation libs.spring.security.test
+    testImplementation libs.json
+
+    // Let Spring Boot's BOM align JUnit versions.
     testRuntimeOnly libs.junit.platform.launcher
-    // In-memory metadata DB for unit/context tests. Local/prod use Docker or managed Postgres.
+
+    // In-memory metadata database for unit and context tests.
+    // Normal deployment profiles use Oracle metadata.
     testRuntimeOnly libs.h2
 
     integrationTestImplementation libs.testcontainers.junit.jupiter
     integrationTestImplementation libs.testcontainers.postgresql
+
 }
 
 tasks.withType(JavaCompile).configureEach {
@@ -314,8 +332,6 @@ spotless {
         importOrder("java", "javax", "jakarta", "org", "com", "", "\\#")
                 .wildcardsLast()
                 .semanticSort()
-//        palantirJavaFormat(libs.versions.palantir.java.format.get())
-//                .formatJavadoc(true)
         eclipse()
                 .configFile("src/main/resources/java-code-formatter.xml")
                 .sortMembersEnabled(false)
