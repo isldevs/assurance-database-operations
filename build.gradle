@@ -17,6 +17,7 @@ plugins {
     id 'java'
     alias(libs.plugins.spring.boot)
     alias(libs.plugins.spotless)
+    alias(libs.plugins.spotbugs)
     id 'jacoco'
 }
 
@@ -122,6 +123,8 @@ dependencies {
     integrationTestImplementation libs.testcontainers.junit.jupiter
     integrationTestImplementation libs.testcontainers.postgresql
 
+    spotbugs libs.spotbugs.engine
+    spotbugsPlugins libs.findsecbugs
 }
 
 tasks.withType(JavaCompile).configureEach {
@@ -196,11 +199,27 @@ tasks.named('jacocoTestReport') {
 
 jacocoTestCoverageVerification {
     dependsOn test
+
     violationRules {
         rule {
+            element = 'BUNDLE'
+
             limit {
-                // Initial repository-wide gate; increase as meaningful test suites grow.
-                minimum = 0.60
+                counter = 'INSTRUCTION'
+                value = 'COVEREDRATIO'
+                minimum = 0.85
+            }
+
+            limit {
+                counter = 'BRANCH'
+                value = 'COVEREDRATIO'
+                minimum = 0.75
+            }
+
+            limit {
+                counter = 'LINE'
+                value = 'COVEREDRATIO'
+                minimum = 0.85
             }
         }
     }
@@ -332,6 +351,23 @@ tasks.register('metadataMigrationVerify', JavaExec) {
     doFirst {
         if (args != ['--verify-only']) {
             throw new GradleException('Invalid migration verification arguments')
+        }
+    }
+}
+
+spotbugs {
+    ignoreFailures = false
+    showStackTraces = true
+    showProgress = false
+    effort = com.github.spotbugs.snom.Effort.valueOf('MAX')
+    reportLevel = com.github.spotbugs.snom.Confidence.valueOf('MEDIUM')
+    maxHeapSize = '1g'
+}
+
+tasks.withType(com.github.spotbugs.snom.SpotBugsTask).configureEach {
+    reports {
+        xml {
+            required = true
         }
     }
 }

@@ -1,0 +1,275 @@
+name: Build and Security Qualification
+
+on:
+  push:
+    branches:
+      - master
+      - develop
+      - 'feature/**'
+  pull_request:
+    branches:
+      - master
+      - develop
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dbops-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TRIVY_IMAGE: aquasec/trivy@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+  GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+
+jobs:
+  qualification:
+    name: Build and Security Gates
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate Gradle Wrapper
+        run: |
+          echo "3b8a25775a69158b5ad2b1d17a80a88dc7b40a352a73eb27d06c612a7ce68e98  gradle/wrapper/gradle-wrapper.jar" \
+            | sha256sum --check
+
+      - name: Secret scanning
+        run: |
+          docker run --rm --network none \
+            -e GIT_CONFIG_COUNT=1 \
+            -e GIT_CONFIG_KEY_0=safe.directory \
+            -e GIT_CONFIG_VALUE_0=/repository \
+            -v "$PWD:/repository:ro" \
+            "$GITLEAKS_IMAGE" git \
+            --log-opts="--all" \
+            --redact=100 \
+            --exit-code 1 \
+            /repository
+
+      - name: Configure Java 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '25'
+          check-latest: false
+
+      - name: Verify build environment
+        run: |
+          java -version
+          docker version
+          chmod +x gradlew
+          ./gradlew --version
+
+      - name: Build, test and static analysis
+        run: |
+          unset DBOPS_METADATA_REHEARSAL
+          unset DBOPS_IAM_LIVE_TEST
+
+          ./gradlew clean check integrationTest bootJar \
+            spotbugsMain spotbugsTest spotbugsIntegrationTest \
+            --dependency-verification strict \
+            --no-configuration-cache \
+            --no-build-cache \
+            --no-daemon \
+            --console=plain
+
+      - name: Verify expected test skips
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          expected = {
+              ("OracleMetadataConnectivityRehearsalTests",
+               "shouldConnectToOracleMetadataUsingRuntimeAccount"),
+              ("OracleMetadataFlywayRehearsalTests",
+               "shouldDisableFlywayDuringNormalRuntime"),
+              ("OracleMetadataFlywayRehearsalTests",
+               "shouldValidateMigrationsUsingDedicatedProxyAccount"),
+              ("OracleMetadataRepositoryRehearsalTests",
+               "shouldExecuteMetadataRepositoriesAgainstOracle"),
+          }
+
+          skipped = set()
+          total = passed = 0
+
+          for task in ("test", "integrationTest"):
+              files = list(Path(
+                  f"build/test-results/{task}"
+              ).glob("TEST-*.xml"))
+
+              if not files:
+                  raise SystemExit(f"Missing test reports: {task}")
+
+              for file in files:
+                  root = ET.parse(file).getroot()
+
+                  for case in root.findall("testcase"):
+                      total += 1
+
+                      if case.find("failure") is not None:
+                          raise SystemExit("Test failure")
+
+                      if case.find("error") is not None:
+                          raise SystemExit("Test error")
+
+                      if case.find("skipped") is not None:
+                          skipped.add((
+                              case.attrib["classname"].split(".")[-1],
+                              case.attrib["name"].split("(")[0]
+                          ))
+                      else:
+                          passed += 1
+
+          if skipped != expected:
+              raise SystemExit(f"Unexpected skipped tests: {skipped}")
+
+          print(f"Tests: {total}, Passed: {passed}, Skipped: {total-passed}")
+          print("TEST QUALIFICATION: PASS")
+          PY
+
+      - name: Verify dependency integrity files
+        run: |
+          git diff --exit-code -- \
+            gradle.lockfile \
+            buildscript-gradle.lockfile \
+            settings-gradle.lockfile \
+            gradle/verification-metadata.xml
+
+      - name: Prepare security scan inputs
+        run: |
+          mkdir -p build/reports/security
+          mkdir -p build/release
+          mkdir -p "$RUNNER_TEMP/dbops-scan/dependencies"
+          mkdir -p "$RUNNER_TEMP/dbops-scan/runtime"
+          mkdir -p "$RUNNER_TEMP/trivy-cache"
+
+          cp gradle.lockfile buildscript-gradle.lockfile \
+            "$RUNNER_TEMP/dbops-scan/dependencies/"
+
+          mapfile -t jars < <(
+            find build/libs -maxdepth 1 -name '*.jar' \
+              ! -name '*-plain.jar'
+          )
+
+          test "${#jars[@]}" -eq 1
+
+          cp "${jars[0]}" build/release/
+
+          unzip -q "${jars[0]}" 'BOOT-INF/lib/*.jar' \
+            -d "$RUNNER_TEMP/dbops-scan/runtime"
+
+          find "$RUNNER_TEMP/dbops-scan/runtime" \
+            -name '*.jar' -print
+
+      - name: Dependency and runtime vulnerability scanning
+        run: |
+          for scope in dependencies runtime; do
+            docker run --rm \
+              -v "$RUNNER_TEMP/dbops-scan/$scope:/input:ro" \
+              -v "$PWD/build/reports/security:/reports" \
+              -v "$RUNNER_TEMP/trivy-cache:/cache" \
+              "$TRIVY_IMAGE" fs \
+              --cache-dir /cache \
+              --scanners vuln \
+              --include-dev-deps \
+              --list-all-pkgs \
+              --format json \
+              --exit-code 0 \
+              --output "/reports/$scope.json" \
+              /input
+          done
+
+      - name: Validate scan coverage
+        run: |
+          for lockfile in gradle.lockfile buildscript-gradle.lockfile; do
+            jq -e --arg target "$lockfile" '
+              any(.Results[]?;
+                .Target == $target and
+                ((.Packages // []) | length) > 0
+              )
+            ' build/reports/security/dependencies.json
+          done
+
+          for package in \
+            org.springframework.boot:spring-boot \
+            org.postgresql:postgresql \
+            com.oracle.database.jdbc:ojdbc11
+          do
+            jq -e --arg package "$package" '
+              any(.Results[]?.Packages[]?;
+                .Name == $package
+              )
+            ' build/reports/security/runtime.json
+          done
+
+      - name: Generate CycloneDX SBOMs
+        run: |
+          for scope in dependencies runtime; do
+            docker run --rm --network none \
+              -v "$PWD/build/reports/security:/reports" \
+              "$TRIVY_IMAGE" convert \
+              --format cyclonedx \
+              --output "/reports/$scope.cdx.json" \
+              "/reports/$scope.json"
+
+            jq -e '
+              .bomFormat == "CycloneDX" and
+              (.components | length) > 0
+            ' "build/reports/security/$scope.cdx.json"
+          done
+
+      - name: Enforce vulnerability gate
+        run: |
+          jq -s -e '
+            [
+              .[].Results[]?.Vulnerabilities[]?
+              | select(
+                  .Severity == "HIGH" or
+                  .Severity == "CRITICAL"
+                )
+            ]
+            | if length == 0 then true
+              else .[] | debug | false
+              end
+          ' \
+            build/reports/security/dependencies.json \
+            build/reports/security/runtime.json
+
+      - name: Generate artifact integrity evidence
+        run: |
+          cp build/reports/security/runtime.cdx.json build/release/
+
+          cd build/release
+          sha256sum *.jar *.cdx.json > SHA256SUMS
+          sha256sum --check SHA256SUMS
+
+          git rev-parse HEAD > COMMIT
+
+      - name: Publish verification reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: dbops-verification-reports
+          path: |
+            build/reports/
+            build/test-results/
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Publish qualified application artifact
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: dbops-qualified-build
+          path: build/release/
+          retention-days: 14
+          if-no-files-found: error

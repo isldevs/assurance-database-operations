@@ -26,3 +26,11 @@
 /docker/wso2/config/*.toml text eol=lf
 /docker/wso2/config/*.awk text eol=lf
 /docker/wso2/Dockerfile text eol=lf
+
+# Dependency integrity files
+*.lockfile text eol=lf
+/gradle/verification-metadata.xml text eol=lf
+
+# CI configuration
+/.github/**/*.yml text eol=lf
+/.github/**/*.yaml text eol=lf
