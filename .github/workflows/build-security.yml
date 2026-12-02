@@ -174,13 +174,20 @@ jobs:
       - name: Dependency and runtime vulnerability scanning
         run: |
           for scope in dependencies runtime; do
+            scan_mode="fs"
+
+            if [[ "$scope" == "runtime" ]]; then
+              scan_mode="rootfs"
+            fi
+
             docker run --rm \
               -v "$RUNNER_TEMP/dbops-scan/$scope:/input:ro" \
               -v "$PWD/build/reports/security:/reports" \
               -v "$RUNNER_TEMP/trivy-cache:/cache" \
-              "$TRIVY_IMAGE" fs \
+              "$TRIVY_IMAGE" "$scan_mode" \
               --cache-dir /cache \
               --scanners vuln \
+              --pkg-types library \
               --include-dev-deps \
               --list-all-pkgs \
               --format json \
@@ -191,26 +198,53 @@ jobs:
 
       - name: Validate scan coverage
         run: |
+          dependencies="build/reports/security/dependencies.json"
+          runtime="build/reports/security/runtime.json"
+
+          echo "===== DEPENDENCY SCAN COVERAGE ====="
+
           for lockfile in gradle.lockfile buildscript-gradle.lockfile; do
             jq -e --arg target "$lockfile" '
               any(.Results[]?;
                 .Target == $target and
                 ((.Packages // []) | length) > 0
               )
-            ' build/reports/security/dependencies.json
+            ' "$dependencies"
+
+            echo "[PASS] $lockfile"
           done
+
+          echo "===== RUNTIME PACKAGE INVENTORY ====="
+
+          jq -r '
+            .Results[]?.Packages[]?
+            | [.Name, .Version, (.Identifier.PURL // "")]
+            | @tsv
+          ' "$runtime" | sort -u
+
+          echo "===== RUNTIME SCAN COVERAGE ====="
 
           for package in \
             org.springframework.boot:spring-boot \
             org.postgresql:postgresql \
             com.oracle.database.jdbc:ojdbc11
           do
-            jq -e --arg package "$package" '
+            purl="pkg:maven/${package/:/\/}@"
+
+            if jq -e --arg package "$package" --arg purl "$purl" '
               any(.Results[]?.Packages[]?;
-                .Name == $package
+                .Name == $package or
+                ((.Identifier.PURL // "") | startswith($purl))
               )
-            ' build/reports/security/runtime.json
+            ' "$runtime" > /dev/null; then
+              echo "[PASS] $package"
+            else
+              echo "::error::Runtime package not detected: $package"
+              exit 1
+            fi
           done
+
+          echo "SCAN COVERAGE: PASS"
 
       - name: Generate CycloneDX SBOMs
         run: |
