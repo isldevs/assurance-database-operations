@@ -1,3 +1,13 @@
+buildscript {
+    dependencyLocking {
+        lockMode = LockMode.STRICT
+    }
+
+    configurations.classpath {
+        resolutionStrategy.activateDependencyLocking()
+    }
+}
+
 plugins {
     id 'java'
     alias(libs.plugins.spring.boot)
@@ -196,12 +206,6 @@ check.dependsOn jacocoTestCoverageVerification
 dependencyLocking {
     lockAllConfigurations()
     lockMode = LockMode.STRICT
-}
-
-configurations.configureEach {
-    if (name.startsWith('spotless-')) {
-        resolutionStrategy.deactivateDependencyLocking()
-    }
 }
 
 tasks.named('processResources') {
