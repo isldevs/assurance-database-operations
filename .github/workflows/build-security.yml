@@ -175,10 +175,14 @@ jobs:
         run: |
           for scope in dependencies runtime; do
             scan_mode="fs"
+            extra_args=(--include-dev-deps)
 
             if [[ "$scope" == "runtime" ]]; then
               scan_mode="rootfs"
+              extra_args=()
             fi
+
+            echo "Scanning $scope using trivy $scan_mode"
 
             docker run --rm \
               -v "$RUNNER_TEMP/dbops-scan/$scope:/input:ro" \
@@ -188,7 +192,7 @@ jobs:
               --cache-dir /cache \
               --scanners vuln \
               --pkg-types library \
-              --include-dev-deps \
+              "${extra_args[@]}" \
               --list-all-pkgs \
               --format json \
               --exit-code 0 \
