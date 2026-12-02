@@ -5,7 +5,7 @@
     <!-- Properties                                         -->
     <!-- ================================================== -->
     <property name="APP_NAME" value="dbops"/>
-    <property name="LOG_PATH" value="${LOG_PATH:-${catalina.base:-.}/logs}"/>
+    <property name="LOG_PATH" value="${LOG_PATH:-./logs}"/>
     <property name="MAX_FILE_SIZE" value="100MB"/>
     <property name="MAX_HISTORY" value="30"/>
     <property name="TOTAL_SIZE_CAP" value="2GB"/>
