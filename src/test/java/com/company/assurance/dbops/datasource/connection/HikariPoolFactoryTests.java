@@ -6,11 +6,11 @@ import org.junit.jupiter.api.Test;
 
 import com.company.assurance.dbops.datasource.config.DataSourceRegistrationProperties;
 import com.company.assurance.dbops.datasource.config.DatabaseOperationsProperties;
+import com.company.assurance.dbops.datasource.config.OperationalDataSourcePolicyProperties;
 import com.company.assurance.dbops.datasource.config.PoolProperties;
-import com.company.assurance.dbops.datasource.config.TargetApprovalProperties;
 import com.company.assurance.dbops.datasource.engine.DatabaseEngine;
-import com.company.assurance.dbops.datasource.validation.DBTargetPolicyNotApprovedException;
-import com.company.assurance.dbops.datasource.validation.TargetApprovalValidator;
+import com.company.assurance.dbops.datasource.validation.OperationalDataSourceNotAllowedException;
+import com.company.assurance.dbops.datasource.validation.OperationalDataSourcePolicyValidator;
 import com.company.assurance.dbops.environment.Environment;
 
 import io.micrometer.core.instrument.MeterRegistry;
@@ -24,7 +24,7 @@ class HikariPoolFactoryTests {
     @Test
     void rejectsUnapprovedTargetBeforeCreatingPool() {
 
-        TargetApprovalValidator validator = new TargetApprovalValidator(new TargetApprovalProperties(List.of()),
+        OperationalDataSourcePolicyValidator validator = new OperationalDataSourcePolicyValidator(new OperationalDataSourcePolicyProperties(List.of()),
                                                                         new DatabaseOperationsProperties(3,
                                                                                                          List.of()));
 
@@ -49,7 +49,7 @@ class HikariPoolFactoryTests {
                                                                                                                 1800000,
                                                                                                                 0));
 
-        assertThrows(DBTargetPolicyNotApprovedException.class,
+        assertThrows(OperationalDataSourceNotAllowedException.class,
                      () -> factory.create(registration)
                              .close());
 

@@ -14,15 +14,15 @@ import com.company.assurance.dbops.datasource.engine.DatabaseEngine;
 import com.company.assurance.dbops.environment.Environment;
 
 @ConfigurationProperties(prefix = "db-target-policy")
-public record TargetApprovalProperties(@Valid List<ApprovedTarget> approvedTargets) {
+public record OperationalDataSourcePolicyProperties(@Valid List<AllowedOperationalDataSource> approvedTargets) {
 
-    public TargetApprovalProperties {
+    public OperationalDataSourcePolicyProperties {
         approvedTargets = approvedTargets == null
                 ? List.of()
                 : List.copyOf(approvedTargets);
     }
 
-    public record ApprovedTarget(@NotBlank String projectCode,
+    public record AllowedOperationalDataSource(@NotBlank String projectCode,
                                  @NotNull Environment environment,
                                  @NotBlank String dataSourceCode,
                                  @NotNull DatabaseEngine engine,
@@ -38,7 +38,7 @@ public record TargetApprovalProperties(@Valid List<ApprovedTarget> approvedTarge
         @Override
         @NonNull public String toString() {
             // Keep internal connection details out of logs.
-            return "ApprovedTarget[key=" + key() + ", engine=" + engine + ", nonProductionConfirmed=" + nonProductionConfirmed + "]";
+            return "AllowedOperationalDataSource[key=" + key() + ", engine=" + engine + ", nonProductionConfirmed=" + nonProductionConfirmed + "]";
         }
     }
 }

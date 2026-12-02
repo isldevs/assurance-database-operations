@@ -15,7 +15,7 @@
 | Build | Gradle Wrapper, version catalog, dependency locking | Reproducible dependency management |
 | Metadata persistence | Oracle, Flyway, JdbcClient | Portal architecture alignment and explicit SQL |
 | Operational databases | Oracle and PostgreSQL | Approved multi-engine database operations |
-| Target selection | Metadata mappings and TargetApprovalValidator | Authorized target resolution and approval enforcement |
+| Target selection | Metadata mappings and OperationalDataSourcePolicyValidator | Authorized target resolution and approval enforcement |
 | Connection pooling | HikariCP | Controlled connection lifecycle |
 | Connection testing | DriverManagerDataSource and JdbcTemplate | Isolated short-lived target validation |
 | Credential management | HashiCorp Vault KV v2 | Operational credential separation |
@@ -526,7 +526,7 @@ membership management is enabled.
 
 ### Operational security
 
-TargetApprovalValidator enforces registered approved targets.
+OperationalDataSourcePolicyValidator enforces registered approved targets.
 
 Operational credentials are resolved from Vault KV v2.
 

@@ -7,23 +7,23 @@ import org.junit.jupiter.params.provider.EnumSource;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-public class DBTargetPolicyNotApprovedExceptionTests {
+public class OperationalDataSourceNotAllowedExceptionTests {
 
     @Test
     void defaultConstructorUsesUnspecifiedReason() {
 
-        var exception = new DBTargetPolicyNotApprovedException();
+        var exception = new OperationalDataSourceNotAllowedException();
 
-        assertEquals(TargetApprovalRejectionReason.UNSPECIFIED, exception.getReason());
+        assertEquals(OperationalDataSourcePolicyRejectionReason.UNSPECIFIED, exception.getReason());
 
         assertEquals("Data source target policy mismatches with this JDBC URL", exception.getMessage());
     }
 
     @ParameterizedTest
-    @EnumSource(TargetApprovalRejectionReason.class)
-    void rejectionReasonDoesNotChangePublicMessage(TargetApprovalRejectionReason reason) {
+    @EnumSource(OperationalDataSourcePolicyRejectionReason.class)
+    void rejectionReasonDoesNotChangePublicMessage(OperationalDataSourcePolicyRejectionReason reason) {
 
-        var exception = new DBTargetPolicyNotApprovedException(reason);
+        var exception = new OperationalDataSourceNotAllowedException(reason);
 
         assertEquals(reason, exception.getReason());
 
@@ -33,6 +33,6 @@ public class DBTargetPolicyNotApprovedExceptionTests {
     @Test
     void nullRejectionReasonIsRejected() {
 
-        assertThrows(NullPointerException.class, () -> new DBTargetPolicyNotApprovedException(null));
+        assertThrows(NullPointerException.class, () -> new OperationalDataSourceNotAllowedException(null));
     }
 }

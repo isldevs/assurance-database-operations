@@ -12,9 +12,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import com.company.assurance.dbops.datasource.DataSourceKey;
 import com.company.assurance.dbops.datasource.config.DataSourceRegistrationProperties;
 import com.company.assurance.dbops.datasource.config.DatabaseOperationsProperties;
+import com.company.assurance.dbops.datasource.config.OperationalDataSourcePolicyProperties.AllowedOperationalDataSource;
+import com.company.assurance.dbops.datasource.config.OperationalDataSourcePolicyProperties;
 import com.company.assurance.dbops.datasource.config.PoolProperties;
-import com.company.assurance.dbops.datasource.config.TargetApprovalProperties;
-import com.company.assurance.dbops.datasource.config.TargetApprovalProperties.ApprovedTarget;
 import com.company.assurance.dbops.datasource.engine.DatabaseEngine;
 import com.company.assurance.dbops.environment.Environment;
 
@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-public class TargetApprovalValidatorTests {
+public class OperationalDataSourcePolicyValidatorTests {
 
     private static final String PROJECT_CODE = "DEMO";
 
@@ -65,34 +65,34 @@ public class TargetApprovalValidatorTests {
         @Test
         void rejectsMissingApproval() {
 
-            assertRejected(TargetApprovalRejectionReason.TARGET_NOT_REGISTERED, () -> validator(List.of(registration(APPROVED_URL, true)), List.of()));
+            assertRejected(OperationalDataSourcePolicyRejectionReason.TARGET_NOT_REGISTERED, () -> validator(List.of(registration(APPROVED_URL, true)), List.of()));
         }
 
         @Test
         void rejectsDifferentUrl() {
 
-            assertRejected(TargetApprovalRejectionReason.JDBC_URL_MISMATCH,
+            assertRejected(OperationalDataSourcePolicyRejectionReason.JDBC_URL_MISMATCH,
                            () -> validator(List.of(registration(UNAPPROVED_URL, true)), List.of(approval(Environment.UAT, true))));
         }
 
         @Test
         void rejectsApprovalForDifferentEnvironment() {
 
-            assertRejected(TargetApprovalRejectionReason.TARGET_NOT_REGISTERED,
+            assertRejected(OperationalDataSourcePolicyRejectionReason.TARGET_NOT_REGISTERED,
                            () -> validator(List.of(registration(APPROVED_URL, true)), List.of(approval(Environment.STAGE, true))));
         }
 
         @Test
         void rejectsIncorrectEngineAtStartup() {
 
-            var oracleApproval = new ApprovedTarget(PROJECT_CODE,
+            var oracleApproval = new AllowedOperationalDataSource(PROJECT_CODE,
                                                     Environment.UAT,
                                                     DATA_SOURCE_CODE,
                                                     DatabaseEngine.ORACLE,
                                                     APPROVED_ORACLE_URL,
                                                     true);
 
-            assertRejected(TargetApprovalRejectionReason.ENGINE_MISMATCH, () -> validator(List.of(registration(APPROVED_URL, true)), List.of(oracleApproval)));
+            assertRejected(OperationalDataSourcePolicyRejectionReason.ENGINE_MISMATCH, () -> validator(List.of(registration(APPROVED_URL, true)), List.of(oracleApproval)));
         }
 
         @Test
@@ -113,7 +113,7 @@ public class TargetApprovalValidatorTests {
         @Test
         void rejectsDuplicateApprovals() {
 
-            ApprovedTarget target = approval(Environment.UAT, true);
+            AllowedOperationalDataSource target = approval(Environment.UAT, true);
 
             var exception = assertThrows(IllegalStateException.class, () -> validator(List.of(), List.of(target, target)));
 
@@ -125,7 +125,7 @@ public class TargetApprovalValidatorTests {
 
             var first = approval(Environment.UAT, true);
 
-            var second = new ApprovedTarget("demo",
+            var second = new AllowedOperationalDataSource("demo",
                                             Environment.UAT,
                                             "core_db",
                                             DatabaseEngine.POSTGRESQL,
@@ -140,7 +140,7 @@ public class TargetApprovalValidatorTests {
 
             var first = approval(Environment.UAT, true);
 
-            var second = new ApprovedTarget(PROJECT_CODE,
+            var second = new AllowedOperationalDataSource(PROJECT_CODE,
                                             Environment.UAT,
                                             DATA_SOURCE_CODE,
                                             DatabaseEngine.POSTGRESQL,
@@ -169,7 +169,7 @@ public class TargetApprovalValidatorTests {
 
             var unapprovedRegistration = registration("OTHER_PROJECT", Environment.UAT, "OTHER_DB", DatabaseEngine.POSTGRESQL, UNAPPROVED_URL, true);
 
-            assertRejected(TargetApprovalRejectionReason.TARGET_NOT_REGISTERED,
+            assertRejected(OperationalDataSourcePolicyRejectionReason.TARGET_NOT_REGISTERED,
                            () -> validator(List.of(registration(APPROVED_URL, true), unapprovedRegistration), List.of(approval(Environment.UAT, true))));
         }
     }
@@ -186,7 +186,7 @@ public class TargetApprovalValidatorTests {
 
             var validator = dynamicValidator();
 
-            assertDoesNotThrow(() -> validator.assertApproved(APPROVED_KEY, DatabaseEngine.POSTGRESQL, APPROVED_URL));
+            assertDoesNotThrow(() -> validator.requireAllowed(APPROVED_KEY, DatabaseEngine.POSTGRESQL, APPROVED_URL));
         }
 
         @Test
@@ -194,7 +194,7 @@ public class TargetApprovalValidatorTests {
 
             var validator = dynamicValidator();
 
-            assertDoesNotThrow(() -> validator.assertApproved(registration(APPROVED_URL, true)));
+            assertDoesNotThrow(() -> validator.requireAllowed(registration(APPROVED_URL, true)));
         }
 
         @Test
@@ -204,8 +204,8 @@ public class TargetApprovalValidatorTests {
                                         Environment.UAT,
                                         DATA_SOURCE_CODE);
 
-            assertRejected(TargetApprovalRejectionReason.TARGET_NOT_REGISTERED,
-                           () -> dynamicValidator().assertApproved(key, DatabaseEngine.POSTGRESQL, APPROVED_URL));
+            assertRejected(OperationalDataSourcePolicyRejectionReason.TARGET_NOT_REGISTERED,
+                           () -> dynamicValidator().requireAllowed(key, DatabaseEngine.POSTGRESQL, APPROVED_URL));
         }
 
         @Test
@@ -215,8 +215,8 @@ public class TargetApprovalValidatorTests {
                                         Environment.STAGE3,
                                         DATA_SOURCE_CODE);
 
-            assertRejected(TargetApprovalRejectionReason.TARGET_NOT_REGISTERED,
-                           () -> dynamicValidator().assertApproved(key, DatabaseEngine.POSTGRESQL, APPROVED_URL));
+            assertRejected(OperationalDataSourcePolicyRejectionReason.TARGET_NOT_REGISTERED,
+                           () -> dynamicValidator().requireAllowed(key, DatabaseEngine.POSTGRESQL, APPROVED_URL));
         }
 
         @Test
@@ -226,21 +226,21 @@ public class TargetApprovalValidatorTests {
                                         Environment.UAT,
                                         "PAYMENT_DB");
 
-            assertRejected(TargetApprovalRejectionReason.TARGET_NOT_REGISTERED,
-                           () -> dynamicValidator().assertApproved(key, DatabaseEngine.POSTGRESQL, APPROVED_URL));
+            assertRejected(OperationalDataSourcePolicyRejectionReason.TARGET_NOT_REGISTERED,
+                           () -> dynamicValidator().requireAllowed(key, DatabaseEngine.POSTGRESQL, APPROVED_URL));
         }
 
         @Test
         void rejectsIncorrectEngine() {
 
-            assertRejected(TargetApprovalRejectionReason.ENGINE_MISMATCH,
-                           () -> dynamicValidator().assertApproved(APPROVED_KEY, DatabaseEngine.ORACLE, APPROVED_URL));
+            assertRejected(OperationalDataSourcePolicyRejectionReason.ENGINE_MISMATCH,
+                           () -> dynamicValidator().requireAllowed(APPROVED_KEY, DatabaseEngine.ORACLE, APPROVED_URL));
         }
 
         @Test
         void rejectsNullEngine() {
 
-            assertRejected(TargetApprovalRejectionReason.ENGINE_MISMATCH, () -> dynamicValidator().assertApproved(APPROVED_KEY, null, APPROVED_URL));
+            assertRejected(OperationalDataSourcePolicyRejectionReason.ENGINE_MISMATCH, () -> dynamicValidator().requireAllowed(APPROVED_KEY, null, APPROVED_URL));
         }
 
         @Test
@@ -250,7 +250,7 @@ public class TargetApprovalValidatorTests {
                                         Environment.UAT,
                                         " core_db ");
 
-            assertDoesNotThrow(() -> dynamicValidator().assertApproved(key, DatabaseEngine.POSTGRESQL, APPROVED_URL));
+            assertDoesNotThrow(() -> dynamicValidator().requireAllowed(key, DatabaseEngine.POSTGRESQL, APPROVED_URL));
         }
 
         @Test
@@ -258,7 +258,7 @@ public class TargetApprovalValidatorTests {
 
             var validator = validator(List.of(registration(UNAPPROVED_URL, false)), List.of());
 
-            assertRejected(TargetApprovalRejectionReason.TARGET_NOT_REGISTERED, () -> validator.assertApproved(registration(UNAPPROVED_URL, false)));
+            assertRejected(OperationalDataSourcePolicyRejectionReason.TARGET_NOT_REGISTERED, () -> validator.requireAllowed(registration(UNAPPROVED_URL, false)));
         }
 
         @Test
@@ -266,19 +266,19 @@ public class TargetApprovalValidatorTests {
 
             var validator = validator(List.of(), List.of());
 
-            assertRejected(TargetApprovalRejectionReason.TARGET_NOT_REGISTERED,
-                           () -> validator.assertApproved(APPROVED_KEY, DatabaseEngine.POSTGRESQL, APPROVED_URL));
+            assertRejected(OperationalDataSourcePolicyRejectionReason.TARGET_NOT_REGISTERED,
+                           () -> validator.requireAllowed(APPROVED_KEY, DatabaseEngine.POSTGRESQL, APPROVED_URL));
         }
 
         @Test
         void rejectsDynamicTargetWhenPolicyListIsNull() {
 
-            var validator = new TargetApprovalValidator(new TargetApprovalProperties(null),
+            var validator = new OperationalDataSourcePolicyValidator(new OperationalDataSourcePolicyProperties(null),
                                                         new DatabaseOperationsProperties(3,
                                                                                          List.of()));
 
-            assertRejected(TargetApprovalRejectionReason.TARGET_NOT_REGISTERED,
-                           () -> validator.assertApproved(APPROVED_KEY, DatabaseEngine.POSTGRESQL, APPROVED_URL));
+            assertRejected(OperationalDataSourcePolicyRejectionReason.TARGET_NOT_REGISTERED,
+                           () -> validator.requireAllowed(APPROVED_KEY, DatabaseEngine.POSTGRESQL, APPROVED_URL));
         }
     }
 
@@ -294,8 +294,8 @@ public class TargetApprovalValidatorTests {
         @ValueSource(strings = {" ", "jdbc:postgresql://unapproved.invalid:1/demo", "jdbc:postgresql://127.0.0.1:5432/demo", "jdbc:postgresql://127.0.0.1:1/other", "jdbc:postgresql://127.0.0.1:1/demo?sslmode=disable", "jdbc:postgresql://127.0.0.1:1/demo?sslmode=require", "jdbc:postgresql://127.0.0.1:1/demo?user=admin", "jdbc:postgresql://127.0.0.1:1/demo?password=test-secret", "jdbc:postgresql://127.0.0.1:1/demo?currentSchema=other", "jdbc:postgresql://127.0.0.1:1/demo?connectTimeout=30", "jdbc:postgresql://127.0.0.1:1,database.invalid:5432/demo", "jdbc:postgresql://localhost:1/demo", "jdbc:postgresql://127.0.0.1:1/demo ", " jdbc:postgresql://127.0.0.1:1/demo", "jdbc:postgresql://127.0.0.1:1/DEMO", "jdbc:postgresql://127.0.0.1:1/demo/", "jdbc:oracle:thin:@//127.0.0.1:1/FREEPDB1"})
         void rejectsModifiedJdbcUrl(String jdbcUrl) {
 
-            assertRejected(TargetApprovalRejectionReason.JDBC_URL_MISMATCH,
-                           () -> dynamicValidator().assertApproved(APPROVED_KEY, DatabaseEngine.POSTGRESQL, jdbcUrl));
+            assertRejected(OperationalDataSourcePolicyRejectionReason.JDBC_URL_MISMATCH,
+                           () -> dynamicValidator().requireAllowed(APPROVED_KEY, DatabaseEngine.POSTGRESQL, jdbcUrl));
         }
 
         @Test
@@ -303,12 +303,12 @@ public class TargetApprovalValidatorTests {
 
             var previousPolicy = dynamicValidator();
 
-            assertDoesNotThrow(() -> previousPolicy.assertApproved(APPROVED_KEY, DatabaseEngine.POSTGRESQL, APPROVED_URL));
+            assertDoesNotThrow(() -> previousPolicy.requireAllowed(APPROVED_KEY, DatabaseEngine.POSTGRESQL, APPROVED_URL));
 
             var updatedPolicy = validator(List.of(), List.of());
 
-            assertRejected(TargetApprovalRejectionReason.TARGET_NOT_REGISTERED,
-                           () -> updatedPolicy.assertApproved(APPROVED_KEY, DatabaseEngine.POSTGRESQL, APPROVED_URL));
+            assertRejected(OperationalDataSourcePolicyRejectionReason.TARGET_NOT_REGISTERED,
+                           () -> updatedPolicy.requireAllowed(APPROVED_KEY, DatabaseEngine.POSTGRESQL, APPROVED_URL));
         }
     }
 
@@ -324,7 +324,7 @@ public class TargetApprovalValidatorTests {
 
             var validator = oracleValidator();
 
-            assertDoesNotThrow(() -> validator.assertApproved(APPROVED_KEY, DatabaseEngine.ORACLE, APPROVED_ORACLE_URL));
+            assertDoesNotThrow(() -> validator.requireAllowed(APPROVED_KEY, DatabaseEngine.ORACLE, APPROVED_ORACLE_URL));
         }
 
         @Test
@@ -339,21 +339,21 @@ public class TargetApprovalValidatorTests {
         @ValueSource(strings = {"jdbc:oracle:thin:@//127.0.0.1:1521/FREEPDB1", "jdbc:oracle:thin:@//127.0.0.1:1/OTHERPDB", "jdbc:oracle:thin:@//database.invalid:1/FREEPDB1", "jdbc:oracle:thin:@127.0.0.1:1:FREE", "jdbc:oracle:thin:@//127.0.0.1:1/FREEPDB1 "})
         void rejectsModifiedOracleJdbcUrl(String jdbcUrl) {
 
-            assertRejected(TargetApprovalRejectionReason.JDBC_URL_MISMATCH,
-                           () -> oracleValidator().assertApproved(APPROVED_KEY, DatabaseEngine.ORACLE, jdbcUrl));
+            assertRejected(OperationalDataSourcePolicyRejectionReason.JDBC_URL_MISMATCH,
+                           () -> oracleValidator().requireAllowed(APPROVED_KEY, DatabaseEngine.ORACLE, jdbcUrl));
         }
 
         @Test
         void rejectsPostgresqlEngineForApprovedOracleTarget() {
 
-            assertRejected(TargetApprovalRejectionReason.ENGINE_MISMATCH,
-                           () -> oracleValidator().assertApproved(APPROVED_KEY, DatabaseEngine.POSTGRESQL, APPROVED_ORACLE_URL));
+            assertRejected(OperationalDataSourcePolicyRejectionReason.ENGINE_MISMATCH,
+                           () -> oracleValidator().requireAllowed(APPROVED_KEY, DatabaseEngine.POSTGRESQL, APPROVED_ORACLE_URL));
         }
 
         @Test
-        void acceptsMultipleApprovedTargets() {
+        void acceptsMultipleAllowedOperationalDataSources() {
 
-            var oracleTarget = new ApprovedTarget(PROJECT_CODE,
+            var oracleTarget = new AllowedOperationalDataSource(PROJECT_CODE,
                                                   Environment.UAT,
                                                   "ORACLE_DB",
                                                   DatabaseEngine.ORACLE,
@@ -362,9 +362,9 @@ public class TargetApprovalValidatorTests {
 
             var validator = validator(List.of(), List.of(approval(Environment.UAT, true), oracleTarget));
 
-            assertDoesNotThrow(() -> validator.assertApproved(APPROVED_KEY, DatabaseEngine.POSTGRESQL, APPROVED_URL));
+            assertDoesNotThrow(() -> validator.requireAllowed(APPROVED_KEY, DatabaseEngine.POSTGRESQL, APPROVED_URL));
 
-            assertDoesNotThrow(() -> validator.assertApproved(oracleTarget.key(), DatabaseEngine.ORACLE, APPROVED_ORACLE_URL));
+            assertDoesNotThrow(() -> validator.requireAllowed(oracleTarget.key(), DatabaseEngine.ORACLE, APPROVED_ORACLE_URL));
         }
 
         @Test
@@ -374,14 +374,14 @@ public class TargetApprovalValidatorTests {
                                                    Environment.UAT,
                                                    DATA_SOURCE_CODE);
 
-            assertRejected(TargetApprovalRejectionReason.TARGET_NOT_REGISTERED,
-                           () -> dynamicValidator().assertApproved(anotherProject, DatabaseEngine.POSTGRESQL, APPROVED_URL));
+            assertRejected(OperationalDataSourcePolicyRejectionReason.TARGET_NOT_REGISTERED,
+                           () -> dynamicValidator().requireAllowed(anotherProject, DatabaseEngine.POSTGRESQL, APPROVED_URL));
         }
 
         @Test
         void rejectsJdbcUrlApprovedForDifferentTargetKey() {
 
-            var anotherTarget = new ApprovedTarget(PROJECT_CODE,
+            var anotherTarget = new AllowedOperationalDataSource(PROJECT_CODE,
                                                    Environment.UAT,
                                                    "PAYMENT_DB",
                                                    DatabaseEngine.POSTGRESQL,
@@ -390,8 +390,8 @@ public class TargetApprovalValidatorTests {
 
             var validator = validator(List.of(), List.of(approval(Environment.UAT, true), anotherTarget));
 
-            assertRejected(TargetApprovalRejectionReason.JDBC_URL_MISMATCH,
-                           () -> validator.assertApproved(APPROVED_KEY, DatabaseEngine.POSTGRESQL, anotherTarget.jdbcUrl()));
+            assertRejected(OperationalDataSourcePolicyRejectionReason.JDBC_URL_MISMATCH,
+                           () -> validator.requireAllowed(APPROVED_KEY, DatabaseEngine.POSTGRESQL, anotherTarget.jdbcUrl()));
         }
     }
 
@@ -405,7 +405,7 @@ public class TargetApprovalValidatorTests {
         @Test
         void modifyingOriginalApprovalListDoesNotChangePolicy() {
 
-            var approvals = new ArrayList<ApprovedTarget>();
+            var approvals = new ArrayList<AllowedOperationalDataSource>();
 
             approvals.add(approval(Environment.UAT, true));
 
@@ -413,26 +413,26 @@ public class TargetApprovalValidatorTests {
 
             approvals.clear();
 
-            assertDoesNotThrow(() -> validator.assertApproved(APPROVED_KEY, DatabaseEngine.POSTGRESQL, APPROVED_URL));
+            assertDoesNotThrow(() -> validator.requireAllowed(APPROVED_KEY, DatabaseEngine.POSTGRESQL, APPROVED_URL));
         }
 
         @Test
         void addingApprovalToOriginalListDoesNotGrantAccess() {
 
-            var approvals = new ArrayList<ApprovedTarget>();
+            var approvals = new ArrayList<AllowedOperationalDataSource>();
 
             var validator = validator(List.of(), approvals);
 
             approvals.add(approval(Environment.UAT, true));
 
-            assertRejected(TargetApprovalRejectionReason.TARGET_NOT_REGISTERED,
-                           () -> validator.assertApproved(APPROVED_KEY, DatabaseEngine.POSTGRESQL, APPROVED_URL));
+            assertRejected(OperationalDataSourcePolicyRejectionReason.TARGET_NOT_REGISTERED,
+                           () -> validator.requireAllowed(APPROVED_KEY, DatabaseEngine.POSTGRESQL, APPROVED_URL));
         }
 
         @Test
         void approvalPropertiesExposeUnmodifiableList() {
 
-            var properties = new TargetApprovalProperties(List.of(approval(Environment.UAT, true)));
+            var properties = new OperationalDataSourcePolicyProperties(List.of(approval(Environment.UAT, true)));
 
             assertThrows(UnsupportedOperationException.class,
                          () -> properties.approvedTargets()
@@ -452,8 +452,8 @@ public class TargetApprovalValidatorTests {
 
             String requestedUrl = "jdbc:postgresql://private-db.invalid:5432/payment" + "?user=admin&password=test-secret";
 
-            var exception = assertRejected(TargetApprovalRejectionReason.JDBC_URL_MISMATCH,
-                                           () -> dynamicValidator().assertApproved(APPROVED_KEY, DatabaseEngine.POSTGRESQL, requestedUrl));
+            var exception = assertRejected(OperationalDataSourcePolicyRejectionReason.JDBC_URL_MISMATCH,
+                                           () -> dynamicValidator().requireAllowed(APPROVED_KEY, DatabaseEngine.POSTGRESQL, requestedUrl));
 
             assertFalse(exception.getMessage()
                     .contains(requestedUrl));
@@ -468,8 +468,8 @@ public class TargetApprovalValidatorTests {
         @Test
         void exceptionDoesNotExposeApprovedJdbcUrl() {
 
-            var exception = assertRejected(TargetApprovalRejectionReason.JDBC_URL_MISMATCH,
-                                           () -> dynamicValidator().assertApproved(APPROVED_KEY, DatabaseEngine.POSTGRESQL, UNAPPROVED_URL));
+            var exception = assertRejected(OperationalDataSourcePolicyRejectionReason.JDBC_URL_MISMATCH,
+                                           () -> dynamicValidator().requireAllowed(APPROVED_KEY, DatabaseEngine.POSTGRESQL, UNAPPROVED_URL));
 
             assertFalse(exception.getMessage()
                     .contains(APPROVED_URL));
@@ -482,15 +482,15 @@ public class TargetApprovalValidatorTests {
                                                Environment.UAT,
                                                DATA_SOURCE_CODE);
 
-            assertRejected(TargetApprovalRejectionReason.TARGET_NOT_REGISTERED,
-                           () -> dynamicValidator().assertApproved(unknownKey, DatabaseEngine.ORACLE, UNAPPROVED_URL));
+            assertRejected(OperationalDataSourcePolicyRejectionReason.TARGET_NOT_REGISTERED,
+                           () -> dynamicValidator().requireAllowed(unknownKey, DatabaseEngine.ORACLE, UNAPPROVED_URL));
         }
 
         @Test
         void engineMismatchTakesPrecedenceOverUrlMismatch() {
 
-            assertRejected(TargetApprovalRejectionReason.ENGINE_MISMATCH,
-                           () -> dynamicValidator().assertApproved(APPROVED_KEY, DatabaseEngine.ORACLE, UNAPPROVED_URL));
+            assertRejected(OperationalDataSourcePolicyRejectionReason.ENGINE_MISMATCH,
+                           () -> dynamicValidator().requireAllowed(APPROVED_KEY, DatabaseEngine.ORACLE, UNAPPROVED_URL));
         }
     }
 
@@ -498,28 +498,28 @@ public class TargetApprovalValidatorTests {
     // Test fixtures and assertions
     // =========================================================
 
-    private static TargetApprovalValidator dynamicValidator() {
+    private static OperationalDataSourcePolicyValidator dynamicValidator() {
 
         return validator(List.of(), List.of(approval(Environment.UAT, true)));
     }
 
-    private static TargetApprovalValidator oracleValidator() {
+    private static OperationalDataSourcePolicyValidator oracleValidator() {
 
         return validator(List.of(), List.of(oracleApproval()));
     }
 
-    private static TargetApprovalValidator validator(List<DataSourceRegistrationProperties> registrations,
-                                                     List<ApprovedTarget> approvals) {
+    private static OperationalDataSourcePolicyValidator validator(List<DataSourceRegistrationProperties> registrations,
+                                                     List<AllowedOperationalDataSource> approvals) {
 
-        return new TargetApprovalValidator(new TargetApprovalProperties(approvals),
+        return new OperationalDataSourcePolicyValidator(new OperationalDataSourcePolicyProperties(approvals),
                                            new DatabaseOperationsProperties(3,
                                                                             registrations));
     }
 
-    private static ApprovedTarget approval(Environment environment,
+    private static AllowedOperationalDataSource approval(Environment environment,
                                            boolean confirmed) {
 
-        return new ApprovedTarget(PROJECT_CODE,
+        return new AllowedOperationalDataSource(PROJECT_CODE,
                                   environment,
                                   DATA_SOURCE_CODE,
                                   DatabaseEngine.POSTGRESQL,
@@ -527,9 +527,9 @@ public class TargetApprovalValidatorTests {
                                   confirmed);
     }
 
-    private static ApprovedTarget oracleApproval() {
+    private static AllowedOperationalDataSource oracleApproval() {
 
-        return new ApprovedTarget(PROJECT_CODE,
+        return new AllowedOperationalDataSource(PROJECT_CODE,
                                   Environment.UAT,
                                   DATA_SOURCE_CODE,
                                   DatabaseEngine.ORACLE,
@@ -561,10 +561,10 @@ public class TargetApprovalValidatorTests {
                                                     DEFAULT_POOL);
     }
 
-    private static DBTargetPolicyNotApprovedException assertRejected(TargetApprovalRejectionReason expectedReason,
+    private static OperationalDataSourceNotAllowedException assertRejected(OperationalDataSourcePolicyRejectionReason expectedReason,
                                                                      org.junit.jupiter.api.function.Executable executable) {
 
-        var exception = assertThrows(DBTargetPolicyNotApprovedException.class, executable);
+        var exception = assertThrows(OperationalDataSourceNotAllowedException.class, executable);
 
         assertEquals(expectedReason, exception.getReason());
 

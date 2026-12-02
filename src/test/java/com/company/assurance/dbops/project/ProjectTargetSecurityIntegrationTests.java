@@ -20,7 +20,7 @@ import org.springframework.web.context.WebApplicationContext;
 
 import com.company.assurance.dbops.common.api.CorrelationIdFilter;
 import com.company.assurance.dbops.datasource.DataSourceSecretResolver;
-import com.company.assurance.dbops.datasource.validation.TargetApprovalRejectionReason;
+import com.company.assurance.dbops.datasource.validation.OperationalDataSourcePolicyRejectionReason;
 
 import tools.jackson.databind.ObjectMapper;
 
@@ -281,7 +281,7 @@ class ProjectTargetSecurityIntegrationTests {
 
         assertFalse(responseBody.contains("UNSPECIFIED"), "Response exposes unspecified rejection reason");
 
-        assertFalse(responseBody.contains("DBTargetPolicyNotApprovedException"), "Response exposes internal exception class");
+        assertFalse(responseBody.contains("OperationalDataSourceNotAllowedException"), "Response exposes internal exception class");
 
         assertEquals(0L, countProjectMappings(projectId));
 
@@ -430,7 +430,7 @@ class ProjectTargetSecurityIntegrationTests {
 
         return result.andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.error.code").value(TargetApprovalRejectionReason.TARGET_NOT_REGISTERED.name()))
+                .andExpect(jsonPath("$.error.code").value(OperationalDataSourcePolicyRejectionReason.TARGET_NOT_REGISTERED.name()))
                 .andExpect(jsonPath("$.error.message").value(ERROR_MESSAGE))
                 .andExpect(jsonPath("$.correlationId").value(CORRELATION_ID))
                 .andExpect(header().string(CorrelationIdFilter.HEADER, CORRELATION_ID))

@@ -27,7 +27,7 @@ import com.company.assurance.dbops.datasource.api.exception.DataSourceNotFoundEx
 import com.company.assurance.dbops.datasource.api.repository.DataSourceRepository;
 import com.company.assurance.dbops.datasource.connection.DataSourceConnectionTester;
 import com.company.assurance.dbops.datasource.engine.DatabaseEngine;
-import com.company.assurance.dbops.datasource.validation.TargetApprovalValidator;
+import com.company.assurance.dbops.datasource.validation.OperationalDataSourcePolicyValidator;
 import com.company.assurance.dbops.environment.Environment;
 import com.company.assurance.dbops.project.authorization.ProjectAuthorizationService;
 import com.company.assurance.dbops.project.authorization.ProjectPermission;
@@ -64,7 +64,7 @@ public class ProjectService {
     private final DataSourceSecretResolver secretResolver;
     private final ProjectDataSourceSecretRefFactory secretRefFactory;
     private final DataSourceConnectionTester connectionTester;
-    private final TargetApprovalValidator targetApprovalValidator;
+    private final OperationalDataSourcePolicyValidator operationalDataSourcePolicyValidator;
     private final Clock clock;
     private final ProjectAuthorizationService authorizationService;
     private final ProjectMemberRepository projectMemberRepository;
@@ -74,7 +74,7 @@ public class ProjectService {
                           DataSourceSecretResolver secretResolver,
                           ProjectDataSourceSecretRefFactory secretRefFactory,
                           DataSourceConnectionTester connectionTester,
-                          TargetApprovalValidator targetApprovalValidator,
+                          OperationalDataSourcePolicyValidator operationalDataSourcePolicyValidator,
                           Clock clock,
                           ProjectAuthorizationService authorizationService,
                           ProjectMemberRepository projectMemberRepository) {
@@ -84,7 +84,7 @@ public class ProjectService {
         this.secretResolver = secretResolver;
         this.secretRefFactory = secretRefFactory;
         this.connectionTester = connectionTester;
-        this.targetApprovalValidator = targetApprovalValidator;
+        this.operationalDataSourcePolicyValidator = operationalDataSourcePolicyValidator;
         this.clock = clock;
         this.authorizationService = authorizationService;
         this.projectMemberRepository = projectMemberRepository;
@@ -226,7 +226,7 @@ public class ProjectService {
 
         validateJdbcUrl(dataSourceCode, definition.engine(), jdbcUrl);
 
-        targetApprovalValidator.assertApproved(key, definition.engine(), jdbcUrl);
+        operationalDataSourcePolicyValidator.requireAllowed(key, definition.engine(), jdbcUrl);
 
         // 6. Verify environment belongs to the project.
         ProjectEnvironmentMapping environmentMapping = projectRepository.findEnvironment(project.id(), environment)
@@ -292,7 +292,7 @@ public class ProjectService {
                                               mapping.dataSourceCode());
 
         // 6. Verify the database target is approved.
-        targetApprovalValidator.assertApproved(key, mapping.engine(), mapping.jdbcUrl());
+        operationalDataSourcePolicyValidator.requireAllowed(key, mapping.engine(), mapping.jdbcUrl());
 
         long startedAt = System.nanoTime();
 

@@ -35,7 +35,7 @@ operational database connectivity.
 | Metadata migrations | Flyway | Versioned schema changes |
 | Static target registry | DataSourceRegistry | Optional static registrations; empty in normal deployment |
 | Connection testing | DriverManagerDataSource, JdbcTemplate | Short-lived operational connectivity tests |
-| Target approval | TargetApprovalValidator | Exact target allowlist enforcement |
+| Target approval | OperationalDataSourcePolicyValidator | Exact target allowlist enforcement |
 | Credential resolution | HashiCorp Vault KV v2 | Operational database credentials |
 | Project authorization | ProjectAuthorizationService | Membership and permission enforcement |
 

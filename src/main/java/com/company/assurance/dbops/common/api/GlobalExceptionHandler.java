@@ -18,8 +18,8 @@ import com.company.assurance.dbops.common.exception.BadRequestException;
 import com.company.assurance.dbops.datasource.api.exception.DataSourceAlreadyExistsException;
 import com.company.assurance.dbops.datasource.api.exception.DataSourceNotFoundException;
 import com.company.assurance.dbops.datasource.exception.VaultSecretException;
-import com.company.assurance.dbops.datasource.validation.DBTargetPolicyNotApprovedException;
-import com.company.assurance.dbops.datasource.validation.TargetApprovalRejectionReason;
+import com.company.assurance.dbops.datasource.validation.OperationalDataSourceNotAllowedException;
+import com.company.assurance.dbops.datasource.validation.OperationalDataSourcePolicyRejectionReason;
 import com.company.assurance.dbops.project.exception.DuplicateProjectMappingException;
 import com.company.assurance.dbops.project.exception.LastProjectAdministratorException;
 import com.company.assurance.dbops.project.exception.ProjectAccessDeniedException;
@@ -117,15 +117,15 @@ public class GlobalExceptionHandler {
                 .body(ApiResponse.fail(ApiError.of(status.name(), status.getReasonPhrase(), details), correlationId(request)));
     }
 
-    @ExceptionHandler(DBTargetPolicyNotApprovedException.class)
-    ResponseEntity<ApiResponse<Void>> handleTargetNotApproved(DBTargetPolicyNotApprovedException ex,
+    @ExceptionHandler(OperationalDataSourceNotAllowedException.class)
+    ResponseEntity<ApiResponse<Void>> handleOperationalDataSourceNotAllowed(OperationalDataSourceNotAllowedException ex,
                                                               HttpServletRequest request) {
 
         String correlationId = correlationId(request);
 
         log.warn("Database target approval denied: reason={}, correlationId={}", ex.getReason(), correlationId);
 
-        ApiError error = ApiError.of(TargetApprovalRejectionReason.TARGET_NOT_REGISTERED.name(), "Data source target policy mismatches with this JDBC URL");
+        ApiError error = ApiError.of(OperationalDataSourcePolicyRejectionReason.TARGET_NOT_REGISTERED.name(), "Data source target policy mismatches with this JDBC URL");
 
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .body(ApiResponse.fail(error, correlationId));

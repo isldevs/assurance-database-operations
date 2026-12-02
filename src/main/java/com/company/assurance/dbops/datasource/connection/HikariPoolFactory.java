@@ -4,7 +4,7 @@ import org.springframework.stereotype.Component;
 
 import com.company.assurance.dbops.datasource.config.DataSourceRegistrationProperties;
 import com.company.assurance.dbops.datasource.config.PoolProperties;
-import com.company.assurance.dbops.datasource.validation.TargetApprovalValidator;
+import com.company.assurance.dbops.datasource.validation.OperationalDataSourcePolicyValidator;
 import com.zaxxer.hikari.HikariDataSource;
 
 import io.micrometer.core.instrument.MeterRegistry;
@@ -12,18 +12,18 @@ import io.micrometer.core.instrument.MeterRegistry;
 @Component
 public final class HikariPoolFactory {
 
-    private final TargetApprovalValidator targetApprovalValidator;
+    private final OperationalDataSourcePolicyValidator operationalDataSourcePolicyValidator;
     private final MeterRegistry meterRegistry;
 
-    public HikariPoolFactory(TargetApprovalValidator targetApprovalValidator,
+    public HikariPoolFactory(OperationalDataSourcePolicyValidator operationalDataSourcePolicyValidator,
                              MeterRegistry meterRegistry) {
-        this.targetApprovalValidator = targetApprovalValidator;
+        this.operationalDataSourcePolicyValidator = operationalDataSourcePolicyValidator;
         this.meterRegistry = meterRegistry;
     }
 
     public HikariDataSource create(DataSourceRegistrationProperties registration) {
         // Always approve the target before creating its pool.
-        targetApprovalValidator.assertApproved(registration);
+        operationalDataSourcePolicyValidator.requireAllowed(registration);
 
         // The no-argument constructor defers pool startup until getConnection().
         HikariDataSource dataSource = new HikariDataSource();

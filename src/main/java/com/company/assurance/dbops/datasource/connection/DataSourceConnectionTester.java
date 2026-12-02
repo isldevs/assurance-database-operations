@@ -10,15 +10,15 @@ import org.springframework.stereotype.Component;
 
 import com.company.assurance.dbops.datasource.DataSourceKey;
 import com.company.assurance.dbops.datasource.engine.DatabaseEngine;
-import com.company.assurance.dbops.datasource.validation.TargetApprovalValidator;
+import com.company.assurance.dbops.datasource.validation.OperationalDataSourcePolicyValidator;
 
 @Component
 public class DataSourceConnectionTester {
 
-    private final TargetApprovalValidator targetApprovalValidator;
+    private final OperationalDataSourcePolicyValidator operationalDataSourcePolicyValidator;
 
-    public DataSourceConnectionTester(TargetApprovalValidator targetApprovalValidator) {
-        this.targetApprovalValidator = targetApprovalValidator;
+    public DataSourceConnectionTester(OperationalDataSourcePolicyValidator operationalDataSourcePolicyValidator) {
+        this.operationalDataSourcePolicyValidator = operationalDataSourcePolicyValidator;
     }
 
     public boolean test(DataSourceKey key,
@@ -28,7 +28,7 @@ public class DataSourceConnectionTester {
                         char[] password) {
 
         try {
-            targetApprovalValidator.assertApproved(key, engine, jdbcUrl);
+            operationalDataSourcePolicyValidator.requireAllowed(key, engine, jdbcUrl);
 
             DriverManagerDataSource target = new DriverManagerDataSource();
 

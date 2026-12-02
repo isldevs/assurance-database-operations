@@ -27,8 +27,8 @@ import com.company.assurance.dbops.datasource.api.entity.DataSource;
 import com.company.assurance.dbops.datasource.api.repository.DataSourceRepository;
 import com.company.assurance.dbops.datasource.connection.DataSourceConnectionTester;
 import com.company.assurance.dbops.datasource.engine.DatabaseEngine;
-import com.company.assurance.dbops.datasource.validation.DBTargetPolicyNotApprovedException;
-import com.company.assurance.dbops.datasource.validation.TargetApprovalValidator;
+import com.company.assurance.dbops.datasource.validation.OperationalDataSourceNotAllowedException;
+import com.company.assurance.dbops.datasource.validation.OperationalDataSourcePolicyValidator;
 import com.company.assurance.dbops.environment.Environment;
 import com.company.assurance.dbops.project.authorization.ProjectAuthorizationService;
 import com.company.assurance.dbops.project.authorization.ProjectPermission;
@@ -85,7 +85,7 @@ class ProjectServiceTests {
     private DataSourceConnectionTester connectionTester;
 
     @Mock
-    private TargetApprovalValidator targetApprovalValidator;
+    private OperationalDataSourcePolicyValidator operationalDataSourcePolicyValidator;
 
     @Mock
     private ProjectAuthorizationService authorizationService;
@@ -107,7 +107,7 @@ class ProjectServiceTests {
                                             secretResolver,
                                             secretRefFactory,
                                             connectionTester,
-                                            targetApprovalValidator,
+                                            operationalDataSourcePolicyValidator,
                                             Clock.fixed(NOW, ZoneOffset.UTC),
                                             authorizationService,
                                             projectMemberRepository);
@@ -393,10 +393,10 @@ class ProjectServiceTests {
         var response = projectService.testDataSourceConnection("project-1", "mapping-1");
 
         // Assert execution order
-        InOrder ordered = inOrder(targetApprovalValidator, secretResolver, connectionTester);
+        InOrder ordered = inOrder(operationalDataSourcePolicyValidator, secretResolver, connectionTester);
 
-        ordered.verify(targetApprovalValidator)
-                .assertApproved(key, mapping.engine(), mapping.jdbcUrl());
+        ordered.verify(operationalDataSourcePolicyValidator)
+                .requireAllowed(key, mapping.engine(), mapping.jdbcUrl());
 
         ordered.verify(secretResolver)
                 .resolve(mapping.secretRef());
@@ -432,10 +432,10 @@ class ProjectServiceTests {
                                               Environment.UAT,
                                               "CORE_DB");
 
-        doThrow(new DBTargetPolicyNotApprovedException()).when(targetApprovalValidator)
-                .assertApproved(key, mapping.engine(), mapping.jdbcUrl());
+        doThrow(new OperationalDataSourceNotAllowedException()).when(operationalDataSourcePolicyValidator)
+                .requireAllowed(key, mapping.engine(), mapping.jdbcUrl());
 
-        assertThrows(DBTargetPolicyNotApprovedException.class, () -> projectService.testDataSourceConnection("project-1", "mapping-1"));
+        assertThrows(OperationalDataSourceNotAllowedException.class, () -> projectService.testDataSourceConnection("project-1", "mapping-1"));
 
         verifyNoInteractions(secretResolver, connectionTester);
     }
@@ -465,8 +465,8 @@ class ProjectServiceTests {
 
         when(dataSourceRepository.findByCode("CORE_DB")).thenReturn(Optional.of(definition));
 
-        doThrow(new DBTargetPolicyNotApprovedException()).when(targetApprovalValidator)
-                .assertApproved(key, DatabaseEngine.POSTGRESQL, jdbcUrl);
+        doThrow(new OperationalDataSourceNotAllowedException()).when(operationalDataSourcePolicyValidator)
+                .requireAllowed(key, DatabaseEngine.POSTGRESQL, jdbcUrl);
 
         MapDataSourceRequest request = new MapDataSourceRequest(Environment.UAT,
                                                                 "CORE_DB",
@@ -474,7 +474,7 @@ class ProjectServiceTests {
                                                                 jdbcUrl,
                                                                 true);
 
-        assertThrows(DBTargetPolicyNotApprovedException.class, () -> projectService.mapDataSource("project-1", request));
+        assertThrows(OperationalDataSourceNotAllowedException.class, () -> projectService.mapDataSource("project-1", request));
 
         verify(projectRepository, never()).insertDataSource(any(ProjectDataSourceMapping.class));
 
@@ -537,7 +537,7 @@ class ProjectServiceTests {
 
         assertThrows(ProjectAccessDeniedException.class, () -> projectService.mapDataSource(projectId, null));
 
-        verifyNoInteractions(projectRepository, dataSourceRepository, targetApprovalValidator, secretRefFactory);
+        verifyNoInteractions(projectRepository, dataSourceRepository, operationalDataSourcePolicyValidator, secretRefFactory);
     }
 
     @Test
@@ -550,7 +550,7 @@ class ProjectServiceTests {
 
         assertThrows(ProjectAccessDeniedException.class, () -> projectService.testDataSourceConnection(projectId, mappingId));
 
-        verifyNoInteractions(projectRepository, secretResolver, connectionTester, targetApprovalValidator);
+        verifyNoInteractions(projectRepository, secretResolver, connectionTester, operationalDataSourcePolicyValidator);
     }
 
     private static void authenticateWithProjectCreate() {

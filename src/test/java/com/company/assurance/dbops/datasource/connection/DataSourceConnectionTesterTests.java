@@ -7,11 +7,11 @@ import org.junit.jupiter.api.Test;
 
 import com.company.assurance.dbops.datasource.DataSourceKey;
 import com.company.assurance.dbops.datasource.config.DatabaseOperationsProperties;
-import com.company.assurance.dbops.datasource.config.TargetApprovalProperties;
-import com.company.assurance.dbops.datasource.config.TargetApprovalProperties.ApprovedTarget;
+import com.company.assurance.dbops.datasource.config.OperationalDataSourcePolicyProperties.AllowedOperationalDataSource;
+import com.company.assurance.dbops.datasource.config.OperationalDataSourcePolicyProperties;
 import com.company.assurance.dbops.datasource.engine.DatabaseEngine;
-import com.company.assurance.dbops.datasource.validation.DBTargetPolicyNotApprovedException;
-import com.company.assurance.dbops.datasource.validation.TargetApprovalValidator;
+import com.company.assurance.dbops.datasource.validation.OperationalDataSourceNotAllowedException;
+import com.company.assurance.dbops.datasource.validation.OperationalDataSourcePolicyValidator;
 import com.company.assurance.dbops.environment.Environment;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -32,7 +32,7 @@ class DataSourceConnectionTesterTests {
     @BeforeEach
     void setUp() {
 
-        TargetApprovalProperties policy = new TargetApprovalProperties(List.of(new ApprovedTarget("WING_CORE",
+        OperationalDataSourcePolicyProperties policy = new OperationalDataSourcePolicyProperties(List.of(new AllowedOperationalDataSource("WING_CORE",
                                                                                                   Environment.UAT,
                                                                                                   "CORE_DB",
                                                                                                   DatabaseEngine.POSTGRESQL,
@@ -43,7 +43,7 @@ class DataSourceConnectionTesterTests {
 
         when(operations.registrations()).thenReturn(List.of());
 
-        TargetApprovalValidator validator = new TargetApprovalValidator(policy,
+        OperationalDataSourcePolicyValidator validator = new OperationalDataSourcePolicyValidator(policy,
                                                                         operations);
 
         connectionTester = new DataSourceConnectionTester(validator);
@@ -54,7 +54,7 @@ class DataSourceConnectionTesterTests {
 
         char[] password = "test-password".toCharArray();
 
-        assertThrows(DBTargetPolicyNotApprovedException.class,
+        assertThrows(OperationalDataSourceNotAllowedException.class,
                      () -> connectionTester.test(KEY, DatabaseEngine.POSTGRESQL, "jdbc:postgresql://unapproved.invalid:5432/core", "test-user", password));
 
         assertArrayEquals(new char[password.length], password);
@@ -65,7 +65,7 @@ class DataSourceConnectionTesterTests {
 
         char[] password = "test-password".toCharArray();
 
-        assertThrows(DBTargetPolicyNotApprovedException.class, () -> connectionTester.test(KEY, DatabaseEngine.ORACLE, APPROVED_URL, "test-user", password));
+        assertThrows(OperationalDataSourceNotAllowedException.class, () -> connectionTester.test(KEY, DatabaseEngine.ORACLE, APPROVED_URL, "test-user", password));
 
         assertArrayEquals(new char[password.length], password);
     }
@@ -79,7 +79,7 @@ class DataSourceConnectionTesterTests {
 
         char[] password = "test-password".toCharArray();
 
-        assertThrows(DBTargetPolicyNotApprovedException.class,
+        assertThrows(OperationalDataSourceNotAllowedException.class,
                      () -> connectionTester.test(unapprovedKey, DatabaseEngine.POSTGRESQL, APPROVED_URL, "test-user", password));
 
         assertArrayEquals(new char[password.length], password);

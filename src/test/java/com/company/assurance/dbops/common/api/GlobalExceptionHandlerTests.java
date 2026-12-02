@@ -6,8 +6,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 
-import com.company.assurance.dbops.datasource.validation.DBTargetPolicyNotApprovedException;
-import com.company.assurance.dbops.datasource.validation.TargetApprovalRejectionReason;
+import com.company.assurance.dbops.datasource.validation.OperationalDataSourceNotAllowedException;
+import com.company.assurance.dbops.datasource.validation.OperationalDataSourcePolicyRejectionReason;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -25,22 +25,22 @@ public class GlobalExceptionHandlerTests {
 
         MockHttpServletRequest request = createRequest();
 
-        var exception = new DBTargetPolicyNotApprovedException();
+        var exception = new OperationalDataSourceNotAllowedException();
 
-        var response = exceptionHandler.handleTargetNotApproved(exception, request);
+        var response = exceptionHandler.handleOperationalDataSourceNotAllowed(exception, request);
 
         assertTargetNotApprovedResponse(response);
     }
 
     @ParameterizedTest
-    @EnumSource(TargetApprovalRejectionReason.class)
-    void allTargetRejectionReasonsReturnSamePublicContract(TargetApprovalRejectionReason reason) {
+    @EnumSource(OperationalDataSourcePolicyRejectionReason.class)
+    void allTargetRejectionReasonsReturnSamePublicContract(OperationalDataSourcePolicyRejectionReason reason) {
 
         MockHttpServletRequest request = createRequest();
 
-        var exception = new DBTargetPolicyNotApprovedException(reason);
+        var exception = new OperationalDataSourceNotAllowedException(reason);
 
-        var response = exceptionHandler.handleTargetNotApproved(exception, request);
+        var response = exceptionHandler.handleOperationalDataSourceNotAllowed(exception, request);
 
         assertTargetNotApprovedResponse(response);
     }
@@ -65,7 +65,7 @@ public class GlobalExceptionHandlerTests {
         assertNull(body.data());
         assertNotNull(body.error());
 
-        assertEquals(TargetApprovalRejectionReason.TARGET_NOT_REGISTERED.name(),
+        assertEquals(OperationalDataSourcePolicyRejectionReason.TARGET_NOT_REGISTERED.name(),
                      body.error()
                              .code());
 
