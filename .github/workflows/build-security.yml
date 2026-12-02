@@ -76,6 +76,7 @@ jobs:
           ./gradlew clean check integrationTest bootJar \
             spotbugsMain spotbugsTest spotbugsIntegrationTest \
             --dependency-verification strict \
+            -Dorg.gradle.dependency.verification.console=verbose \
             --no-configuration-cache \
             --no-build-cache \
             --no-daemon \
