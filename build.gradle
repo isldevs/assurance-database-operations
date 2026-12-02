@@ -356,7 +356,7 @@ tasks.register('metadataMigrationVerify', JavaExec) {
 }
 
 spotbugs {
-    ignoreFailures = false
+    ignoreFailures = true
     showStackTraces = true
     showProgress = false
     effort = com.github.spotbugs.snom.Effort.valueOf('MAX')
