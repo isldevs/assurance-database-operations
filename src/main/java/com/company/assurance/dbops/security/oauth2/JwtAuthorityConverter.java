@@ -15,7 +15,7 @@ public final class JwtAuthorityConverter implements Converter<Jwt, Collection<Gr
 
     private static final String SCOPE_CLAIM = "scope";
 
-    private static final Set<String> ALLOWED_AUTHORITIES = Set.of("PROJECT_CREATE", "DATASOURCE_CATALOG_MANAGE");
+    private static final Set<String> ALLOWED_AUTHORITIES = Set.of("PROJECT_CREATE", "DATASOURCE_CATALOG_MANAGE", "ACTIVITY_CATALOG_MANAGE");
 
     private static final Pattern SCOPE_PATTERN = Pattern.compile("[\\x21\\x23-\\x5B\\x5D-\\x7E]+(?: [\\x21\\x23-\\x5B\\x5D-\\x7E]+)*");
 
