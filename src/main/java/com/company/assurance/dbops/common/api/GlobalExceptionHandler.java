@@ -10,6 +10,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -119,13 +120,14 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(OperationalDataSourceNotAllowedException.class)
     ResponseEntity<ApiResponse<Void>> handleOperationalDataSourceNotAllowed(OperationalDataSourceNotAllowedException ex,
-                                                              HttpServletRequest request) {
+                                                                            HttpServletRequest request) {
 
         String correlationId = correlationId(request);
 
         log.warn("Database target approval denied: reason={}, correlationId={}", ex.getReason(), correlationId);
 
-        ApiError error = ApiError.of(OperationalDataSourcePolicyRejectionReason.TARGET_NOT_REGISTERED.name(), "Data source target policy mismatches with this JDBC URL");
+        ApiError error = ApiError.of(OperationalDataSourcePolicyRejectionReason.TARGET_NOT_REGISTERED.name(),
+                                     "Data source target policy mismatches with this JDBC URL");
 
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .body(ApiResponse.fail(error, correlationId));
@@ -214,6 +216,14 @@ public class GlobalExceptionHandler {
                                                                      HttpServletRequest request) {
         return ResponseEntity.status(HttpStatus.LOCKED)
                 .body(ApiResponse.fail(ApiError.of("PROJECT_DATA_SOURCE_DISABLE", ex.getMessage()), correlationId(request)));
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleAccessDenied(AccessDeniedException exception,
+                                                                HttpServletRequest request) {
+
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(ApiResponse.fail(ApiError.of("ACCESS_DENIED", "You do not have permission to perform this operation"), correlationId(request)));
     }
 
     private static String correlationId(HttpServletRequest request) {

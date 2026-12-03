@@ -1,5 +1,6 @@
 package com.company.assurance.dbops.project;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -11,15 +12,20 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.transaction.TestTransaction;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.WebApplicationContext;
 
 import com.company.assurance.dbops.common.api.CorrelationIdFilter;
 import com.company.assurance.dbops.datasource.DataSourceSecretResolver;
+import com.company.assurance.dbops.datasource.connection.DataSourceConnectionTester;
 import com.company.assurance.dbops.datasource.validation.OperationalDataSourcePolicyRejectionReason;
 
 import tools.jackson.databind.ObjectMapper;
@@ -75,9 +81,17 @@ class ProjectTargetSecurityIntegrationTests {
     @MockitoBean
     private DataSourceSecretResolver secretResolver;
 
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @MockitoBean
+    private DataSourceConnectionTester connectionTester;
+
     private MockMvc mockMvc;
 
     private String projectId;
+
+    private String committedDataSourceId;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -115,7 +129,7 @@ class ProjectTargetSecurityIntegrationTests {
 
         assertEquals(1L, countProjectMappings(projectId));
 
-        verifyNoInteractions(secretResolver);
+        verifyNoInteractions(secretResolver, connectionTester);
     }
 
     // =========================================================
@@ -131,7 +145,7 @@ class ProjectTargetSecurityIntegrationTests {
 
         assertEquals(0L, countProjectMappings(projectId));
 
-        verifyNoInteractions(secretResolver);
+        verifyNoInteractions(secretResolver, connectionTester);
     }
 
     @ParameterizedTest
@@ -150,7 +164,7 @@ class ProjectTargetSecurityIntegrationTests {
 
         assertEquals(0L, countProjectMappings(projectId));
 
-        verifyNoInteractions(secretResolver);
+        verifyNoInteractions(secretResolver, connectionTester);
     }
 
     // =========================================================
@@ -168,7 +182,7 @@ class ProjectTargetSecurityIntegrationTests {
 
         assertEquals(0L, countProjectMappings(projectId));
 
-        verifyNoInteractions(secretResolver);
+        verifyNoInteractions(secretResolver, connectionTester);
     }
 
     @Test
@@ -186,7 +200,7 @@ class ProjectTargetSecurityIntegrationTests {
 
         assertEquals(0L, countProjectMappings(anotherProjectId));
 
-        verifyNoInteractions(secretResolver);
+        verifyNoInteractions(secretResolver, connectionTester);
     }
 
     // =========================================================
@@ -200,13 +214,15 @@ class ProjectTargetSecurityIntegrationTests {
 
         replaceStoredJdbcUrl(mappingId, UNAPPROVED_URL);
 
+        commitStoredTargetFixture(mappingId);
+
         assertTargetNotApproved(mockMvc.perform(post(TEST_CONNECTION_URL, projectId, mappingId).header(CorrelationIdFilter.HEADER, CORRELATION_ID)));
 
         assertEquals(1L, countProjectMappings(projectId));
 
         assertEquals(UNAPPROVED_URL, findStoredJdbcUrl(mappingId));
 
-        verifyNoInteractions(secretResolver);
+        verifyNoInteractions(secretResolver, connectionTester);
     }
 
     @ParameterizedTest
@@ -216,6 +232,8 @@ class ProjectTargetSecurityIntegrationTests {
         String mappingId = createApprovedMapping();
 
         replaceStoredJdbcUrl(mappingId, jdbcUrl);
+
+        commitStoredTargetFixture(mappingId);
 
         MvcResult result = assertTargetNotApproved(mockMvc.perform(post(TEST_CONNECTION_URL, projectId, mappingId).header(CorrelationIdFilter.HEADER,
                                                                                                                           CORRELATION_ID)));
@@ -228,7 +246,7 @@ class ProjectTargetSecurityIntegrationTests {
 
         assertEquals(jdbcUrl, findStoredJdbcUrl(mappingId));
 
-        verifyNoInteractions(secretResolver);
+        verifyNoInteractions(secretResolver, connectionTester);
     }
 
     // =========================================================
@@ -285,12 +303,55 @@ class ProjectTargetSecurityIntegrationTests {
 
         assertEquals(0L, countProjectMappings(projectId));
 
-        verifyNoInteractions(secretResolver);
+        verifyNoInteractions(secretResolver, connectionTester);
     }
 
     // =========================================================
     // Test fixtures
     // =========================================================
+
+    /**
+     * Persist the tampered fixture before invoking the non-transactional API. The other tests
+     * retain their normal automatic rollback behavior.
+     */
+    private void commitStoredTargetFixture(String mappingId) {
+
+        committedDataSourceId = jdbcTemplate.queryForObject("""
+                                                            SELECT data_source_id
+                                                            FROM db_project_env_datasource
+                                                            WHERE id = ?
+                                                            """, String.class, mappingId);
+
+        assertNotNull(committedDataSourceId);
+
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+
+        assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
+    }
+
+    @AfterEach
+    void cleanCommittedFixture() {
+
+        if (committedDataSourceId == null) {
+            return;
+        }
+
+        // Delete only this test's committed fixture, in foreign-key order.
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            jdbcTemplate.update("""
+                                DELETE FROM db_project_env_datasource
+                                WHERE project_environment_id IN (
+                                    SELECT id FROM db_project_environment WHERE project_id = ?
+                                )
+                                """, projectId);
+
+            jdbcTemplate.update("DELETE FROM db_project_environment WHERE project_id = ?", projectId);
+            jdbcTemplate.update("DELETE FROM db_project_member WHERE project_id = ?", projectId);
+            jdbcTemplate.update("DELETE FROM db_project WHERE id = ?", projectId);
+            jdbcTemplate.update("DELETE FROM db_data_source WHERE id = ?", committedDataSourceId);
+        });
+    }
 
     private String createProject(String projectCode) throws Exception {
 

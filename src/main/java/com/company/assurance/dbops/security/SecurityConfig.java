@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -18,6 +19,7 @@ import org.springframework.security.web.SecurityFilterChain;
 
 import com.company.assurance.dbops.security.oauth2.OAuth2AuthenticationEntryPoint;
 
+@EnableMethodSecurity
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfig {
 
@@ -48,6 +50,8 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/projects")
                         .hasAuthority("PROJECT_CREATE")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/data-sources")
+                        .hasAuthority("DATASOURCE_CATALOG_MANAGE")
                         .anyRequest()
                         .authenticated())
                 .httpBasic(basic -> basic.authenticationEntryPoint(authenticationEntryPoint));
@@ -130,6 +134,8 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/projects")
                         .hasAuthority("PROJECT_CREATE")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/data-sources")
+                        .hasAuthority("DATASOURCE_CATALOG_MANAGE")
                         .anyRequest()
                         .authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2.authenticationEntryPoint(oauth2AuthenticationEntryPoint)

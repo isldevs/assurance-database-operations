@@ -14,7 +14,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import com.company.assurance.dbops.datasource.api.data.request.DataSourceRequest;
 import com.company.assurance.dbops.datasource.api.entity.DataSource;
 import com.company.assurance.dbops.datasource.api.repository.DataSourceRepository;
-import com.company.assurance.dbops.datasource.api.service.DataSourceService;
+import com.company.assurance.dbops.datasource.api.service.impl.DataSourceServiceImpl;
 import com.company.assurance.dbops.datasource.engine.DatabaseEngine;
 import com.company.assurance.dbops.security.CustomSecurityContextHolder;
 
@@ -23,7 +23,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class DataSourceServiceTests {
+public class DataSourceServiceImplTests {
 
     private static final Instant NOW = Instant.parse("2026-11-18T02:00:00Z");
 
@@ -33,13 +33,13 @@ class DataSourceServiceTests {
     @Mock
     private CustomSecurityContextHolder securityContextHolder;
 
-    private DataSourceService service;
+    private DataSourceServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new DataSourceService(repository,
-                                        securityContextHolder,
-                                        Clock.fixed(NOW, ZoneOffset.UTC));
+        service = new DataSourceServiceImpl(repository,
+                                            securityContextHolder,
+                                            Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test

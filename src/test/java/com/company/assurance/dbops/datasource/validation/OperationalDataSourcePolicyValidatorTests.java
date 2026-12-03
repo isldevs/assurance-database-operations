@@ -12,8 +12,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import com.company.assurance.dbops.datasource.DataSourceKey;
 import com.company.assurance.dbops.datasource.config.DataSourceRegistrationProperties;
 import com.company.assurance.dbops.datasource.config.DatabaseOperationsProperties;
-import com.company.assurance.dbops.datasource.config.OperationalDataSourcePolicyProperties.AllowedOperationalDataSource;
 import com.company.assurance.dbops.datasource.config.OperationalDataSourcePolicyProperties;
+import com.company.assurance.dbops.datasource.config.OperationalDataSourcePolicyProperties.AllowedOperationalDataSource;
 import com.company.assurance.dbops.datasource.config.PoolProperties;
 import com.company.assurance.dbops.datasource.engine.DatabaseEngine;
 import com.company.assurance.dbops.environment.Environment;
@@ -65,7 +65,8 @@ public class OperationalDataSourcePolicyValidatorTests {
         @Test
         void rejectsMissingApproval() {
 
-            assertRejected(OperationalDataSourcePolicyRejectionReason.TARGET_NOT_REGISTERED, () -> validator(List.of(registration(APPROVED_URL, true)), List.of()));
+            assertRejected(OperationalDataSourcePolicyRejectionReason.TARGET_NOT_REGISTERED,
+                           () -> validator(List.of(registration(APPROVED_URL, true)), List.of()));
         }
 
         @Test
@@ -86,13 +87,14 @@ public class OperationalDataSourcePolicyValidatorTests {
         void rejectsIncorrectEngineAtStartup() {
 
             var oracleApproval = new AllowedOperationalDataSource(PROJECT_CODE,
-                                                    Environment.UAT,
-                                                    DATA_SOURCE_CODE,
-                                                    DatabaseEngine.ORACLE,
-                                                    APPROVED_ORACLE_URL,
-                                                    true);
+                                                                  Environment.UAT,
+                                                                  DATA_SOURCE_CODE,
+                                                                  DatabaseEngine.ORACLE,
+                                                                  APPROVED_ORACLE_URL,
+                                                                  true);
 
-            assertRejected(OperationalDataSourcePolicyRejectionReason.ENGINE_MISMATCH, () -> validator(List.of(registration(APPROVED_URL, true)), List.of(oracleApproval)));
+            assertRejected(OperationalDataSourcePolicyRejectionReason.ENGINE_MISMATCH,
+                           () -> validator(List.of(registration(APPROVED_URL, true)), List.of(oracleApproval)));
         }
 
         @Test
@@ -126,11 +128,11 @@ public class OperationalDataSourcePolicyValidatorTests {
             var first = approval(Environment.UAT, true);
 
             var second = new AllowedOperationalDataSource("demo",
-                                            Environment.UAT,
-                                            "core_db",
-                                            DatabaseEngine.POSTGRESQL,
-                                            APPROVED_URL,
-                                            true);
+                                                          Environment.UAT,
+                                                          "core_db",
+                                                          DatabaseEngine.POSTGRESQL,
+                                                          APPROVED_URL,
+                                                          true);
 
             assertThrows(IllegalStateException.class, () -> validator(List.of(), List.of(first, second)));
         }
@@ -141,11 +143,11 @@ public class OperationalDataSourcePolicyValidatorTests {
             var first = approval(Environment.UAT, true);
 
             var second = new AllowedOperationalDataSource(PROJECT_CODE,
-                                            Environment.UAT,
-                                            DATA_SOURCE_CODE,
-                                            DatabaseEngine.POSTGRESQL,
-                                            UNAPPROVED_URL,
-                                            true);
+                                                          Environment.UAT,
+                                                          DATA_SOURCE_CODE,
+                                                          DatabaseEngine.POSTGRESQL,
+                                                          UNAPPROVED_URL,
+                                                          true);
 
             assertThrows(IllegalStateException.class, () -> validator(List.of(), List.of(first, second)));
         }
@@ -240,7 +242,8 @@ public class OperationalDataSourcePolicyValidatorTests {
         @Test
         void rejectsNullEngine() {
 
-            assertRejected(OperationalDataSourcePolicyRejectionReason.ENGINE_MISMATCH, () -> dynamicValidator().requireAllowed(APPROVED_KEY, null, APPROVED_URL));
+            assertRejected(OperationalDataSourcePolicyRejectionReason.ENGINE_MISMATCH,
+                           () -> dynamicValidator().requireAllowed(APPROVED_KEY, null, APPROVED_URL));
         }
 
         @Test
@@ -258,7 +261,8 @@ public class OperationalDataSourcePolicyValidatorTests {
 
             var validator = validator(List.of(registration(UNAPPROVED_URL, false)), List.of());
 
-            assertRejected(OperationalDataSourcePolicyRejectionReason.TARGET_NOT_REGISTERED, () -> validator.requireAllowed(registration(UNAPPROVED_URL, false)));
+            assertRejected(OperationalDataSourcePolicyRejectionReason.TARGET_NOT_REGISTERED,
+                           () -> validator.requireAllowed(registration(UNAPPROVED_URL, false)));
         }
 
         @Test
@@ -274,8 +278,8 @@ public class OperationalDataSourcePolicyValidatorTests {
         void rejectsDynamicTargetWhenPolicyListIsNull() {
 
             var validator = new OperationalDataSourcePolicyValidator(new OperationalDataSourcePolicyProperties(null),
-                                                        new DatabaseOperationsProperties(3,
-                                                                                         List.of()));
+                                                                     new DatabaseOperationsProperties(3,
+                                                                                                      List.of()));
 
             assertRejected(OperationalDataSourcePolicyRejectionReason.TARGET_NOT_REGISTERED,
                            () -> validator.requireAllowed(APPROVED_KEY, DatabaseEngine.POSTGRESQL, APPROVED_URL));
@@ -354,11 +358,11 @@ public class OperationalDataSourcePolicyValidatorTests {
         void acceptsMultipleAllowedOperationalDataSources() {
 
             var oracleTarget = new AllowedOperationalDataSource(PROJECT_CODE,
-                                                  Environment.UAT,
-                                                  "ORACLE_DB",
-                                                  DatabaseEngine.ORACLE,
-                                                  APPROVED_ORACLE_URL,
-                                                  true);
+                                                                Environment.UAT,
+                                                                "ORACLE_DB",
+                                                                DatabaseEngine.ORACLE,
+                                                                APPROVED_ORACLE_URL,
+                                                                true);
 
             var validator = validator(List.of(), List.of(approval(Environment.UAT, true), oracleTarget));
 
@@ -382,11 +386,11 @@ public class OperationalDataSourcePolicyValidatorTests {
         void rejectsJdbcUrlApprovedForDifferentTargetKey() {
 
             var anotherTarget = new AllowedOperationalDataSource(PROJECT_CODE,
-                                                   Environment.UAT,
-                                                   "PAYMENT_DB",
-                                                   DatabaseEngine.POSTGRESQL,
-                                                   UNAPPROVED_URL,
-                                                   true);
+                                                                 Environment.UAT,
+                                                                 "PAYMENT_DB",
+                                                                 DatabaseEngine.POSTGRESQL,
+                                                                 UNAPPROVED_URL,
+                                                                 true);
 
             var validator = validator(List.of(), List.of(approval(Environment.UAT, true), anotherTarget));
 
@@ -509,32 +513,32 @@ public class OperationalDataSourcePolicyValidatorTests {
     }
 
     private static OperationalDataSourcePolicyValidator validator(List<DataSourceRegistrationProperties> registrations,
-                                                     List<AllowedOperationalDataSource> approvals) {
+                                                                  List<AllowedOperationalDataSource> approvals) {
 
         return new OperationalDataSourcePolicyValidator(new OperationalDataSourcePolicyProperties(approvals),
-                                           new DatabaseOperationsProperties(3,
-                                                                            registrations));
+                                                        new DatabaseOperationsProperties(3,
+                                                                                         registrations));
     }
 
     private static AllowedOperationalDataSource approval(Environment environment,
-                                           boolean confirmed) {
+                                                         boolean confirmed) {
 
         return new AllowedOperationalDataSource(PROJECT_CODE,
-                                  environment,
-                                  DATA_SOURCE_CODE,
-                                  DatabaseEngine.POSTGRESQL,
-                                  APPROVED_URL,
-                                  confirmed);
+                                                environment,
+                                                DATA_SOURCE_CODE,
+                                                DatabaseEngine.POSTGRESQL,
+                                                APPROVED_URL,
+                                                confirmed);
     }
 
     private static AllowedOperationalDataSource oracleApproval() {
 
         return new AllowedOperationalDataSource(PROJECT_CODE,
-                                  Environment.UAT,
-                                  DATA_SOURCE_CODE,
-                                  DatabaseEngine.ORACLE,
-                                  APPROVED_ORACLE_URL,
-                                  true);
+                                                Environment.UAT,
+                                                DATA_SOURCE_CODE,
+                                                DatabaseEngine.ORACLE,
+                                                APPROVED_ORACLE_URL,
+                                                true);
     }
 
     private static DataSourceRegistrationProperties registration(String jdbcUrl,
@@ -562,7 +566,7 @@ public class OperationalDataSourcePolicyValidatorTests {
     }
 
     private static OperationalDataSourceNotAllowedException assertRejected(OperationalDataSourcePolicyRejectionReason expectedReason,
-                                                                     org.junit.jupiter.api.function.Executable executable) {
+                                                                           org.junit.jupiter.api.function.Executable executable) {
 
         var exception = assertThrows(OperationalDataSourceNotAllowedException.class, executable);
 

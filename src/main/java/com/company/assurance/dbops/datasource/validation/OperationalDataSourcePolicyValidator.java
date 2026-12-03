@@ -8,8 +8,8 @@ import org.springframework.stereotype.Component;
 import com.company.assurance.dbops.datasource.DataSourceKey;
 import com.company.assurance.dbops.datasource.config.DataSourceRegistrationProperties;
 import com.company.assurance.dbops.datasource.config.DatabaseOperationsProperties;
-import com.company.assurance.dbops.datasource.config.OperationalDataSourcePolicyProperties.AllowedOperationalDataSource;
 import com.company.assurance.dbops.datasource.config.OperationalDataSourcePolicyProperties;
+import com.company.assurance.dbops.datasource.config.OperationalDataSourcePolicyProperties.AllowedOperationalDataSource;
 import com.company.assurance.dbops.datasource.engine.DatabaseEngine;
 
 @Component
@@ -18,7 +18,7 @@ public final class OperationalDataSourcePolicyValidator {
     private final Map<DataSourceKey, AllowedOperationalDataSource> approvedTargets;
 
     public OperationalDataSourcePolicyValidator(OperationalDataSourcePolicyProperties policy,
-                                   DatabaseOperationsProperties operations) {
+                                                DatabaseOperationsProperties operations) {
 
         Map<DataSourceKey, AllowedOperationalDataSource> targets = new HashMap<>();
 

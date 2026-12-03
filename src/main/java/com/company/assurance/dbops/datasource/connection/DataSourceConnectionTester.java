@@ -1,10 +1,10 @@
 package com.company.assurance.dbops.datasource.connection;
 
+import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.Properties;
 
-import org.springframework.jdbc.core.ConnectionCallback;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.CannotGetJdbcConnectionException;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.stereotype.Component;
 
@@ -15,9 +15,12 @@ import com.company.assurance.dbops.datasource.validation.OperationalDataSourcePo
 @Component
 public class DataSourceConnectionTester {
 
+    private static final int VALIDATION_TIMEOUT_SECONDS = 3;
+
     private final OperationalDataSourcePolicyValidator operationalDataSourcePolicyValidator;
 
     public DataSourceConnectionTester(OperationalDataSourcePolicyValidator operationalDataSourcePolicyValidator) {
+
         this.operationalDataSourcePolicyValidator = operationalDataSourcePolicyValidator;
     }
 
@@ -28,32 +31,56 @@ public class DataSourceConnectionTester {
                         char[] password) {
 
         try {
+
             operationalDataSourcePolicyValidator.requireAllowed(key, engine, jdbcUrl);
 
-            DriverManagerDataSource target = new DriverManagerDataSource();
+            DriverManagerDataSource target = createDataSource(engine, jdbcUrl, username, password);
 
-            target.setDriverClassName(driverClassName(engine));
-            target.setUrl(jdbcUrl);
-            target.setUsername(username);
+            try (var connection = target.getConnection()) {
 
-            Properties properties = new Properties();
+                return connection.isValid(VALIDATION_TIMEOUT_SECONDS);
 
-            properties.setProperty("password", new String(password));
+            } catch (SQLException exception) {
 
-            configureDriverTimeouts(properties, engine);
-
-            target.setConnectionProperties(properties);
-
-            return Boolean.TRUE.equals(new JdbcTemplate(target).execute((ConnectionCallback<Boolean>) connection -> connection.isValid(3)));
+                throw new CannotGetJdbcConnectionException("Operational database connection test failed",
+                                                           exception);
+            }
 
         } finally {
-            Arrays.fill(password, '\0');
+
+            if (password != null) {
+                Arrays.fill(password, '\0');
+            }
         }
     }
 
+    DriverManagerDataSource createDataSource(DatabaseEngine engine,
+                                             String jdbcUrl,
+                                             String username,
+                                             char[] password) {
+
+        DriverManagerDataSource target = new DriverManagerDataSource();
+
+        target.setDriverClassName(driverClassName(engine));
+        target.setUrl(jdbcUrl);
+        target.setUsername(username);
+
+        Properties properties = new Properties();
+
+        properties.setProperty("password", new String(password));
+
+        configureDriverTimeouts(properties, engine);
+
+        target.setConnectionProperties(properties);
+
+        return target;
+    }
+
     private static String driverClassName(DatabaseEngine engine) {
+
         return switch (engine) {
             case ORACLE -> "oracle.jdbc.OracleDriver";
+
             case POSTGRESQL -> "org.postgresql.Driver";
         };
     }
@@ -70,7 +97,9 @@ public class DataSourceConnectionTester {
 
             case POSTGRESQL -> {
                 properties.setProperty("connectTimeout", "3");
+
                 properties.setProperty("socketTimeout", "5");
+
                 properties.setProperty("tcpKeepAlive", "true");
             }
         }

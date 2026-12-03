@@ -25,8 +25,8 @@ class HikariPoolFactoryTests {
     void rejectsUnapprovedTargetBeforeCreatingPool() {
 
         OperationalDataSourcePolicyValidator validator = new OperationalDataSourcePolicyValidator(new OperationalDataSourcePolicyProperties(List.of()),
-                                                                        new DatabaseOperationsProperties(3,
-                                                                                                         List.of()));
+                                                                                                  new DatabaseOperationsProperties(3,
+                                                                                                                                   List.of()));
 
         MeterRegistry meterRegistry = mock(MeterRegistry.class);
 

@@ -338,4 +338,18 @@ public class ProjectRepository {
                                                         .toInstant()))
                 .list();
     }
+
+    public boolean isOperationalEnvironmentAllowed(Environment environment) {
+
+        return jdbcClient.sql("""
+                              SELECT COUNT(*)
+                              FROM db_environment
+                              WHERE code = :environment
+                                AND enabled = TRUE
+                                AND is_production = FALSE
+                              """)
+                .param("environment", environment.name())
+                .query(Long.class)
+                .single() == 1L;
+    }
 }

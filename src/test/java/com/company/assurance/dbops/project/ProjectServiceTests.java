@@ -14,11 +14,12 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.security.access.AccessDeniedException;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import com.company.assurance.dbops.common.exception.BadRequestException;
 import com.company.assurance.dbops.datasource.DataSourceKey;
 import com.company.assurance.dbops.datasource.DataSourceSecretResolver;
 import com.company.assurance.dbops.datasource.DatabaseCredentials;
@@ -27,6 +28,9 @@ import com.company.assurance.dbops.datasource.api.entity.DataSource;
 import com.company.assurance.dbops.datasource.api.repository.DataSourceRepository;
 import com.company.assurance.dbops.datasource.connection.DataSourceConnectionTester;
 import com.company.assurance.dbops.datasource.engine.DatabaseEngine;
+import com.company.assurance.dbops.datasource.operational.OperationalDataSource;
+import com.company.assurance.dbops.datasource.operational.OperationalDataSourceResolver;
+import com.company.assurance.dbops.datasource.validation.DataSourceJdbcUrlValidator;
 import com.company.assurance.dbops.datasource.validation.OperationalDataSourceNotAllowedException;
 import com.company.assurance.dbops.datasource.validation.OperationalDataSourcePolicyValidator;
 import com.company.assurance.dbops.environment.Environment;
@@ -45,13 +49,17 @@ import com.company.assurance.dbops.project.entity.ProjectMember;
 import com.company.assurance.dbops.project.entity.ProjectStatus;
 import com.company.assurance.dbops.project.entity.PromotionMode;
 import com.company.assurance.dbops.project.exception.ProjectAccessDeniedException;
+import com.company.assurance.dbops.project.exception.ProjectDataSourceDisableException;
+import com.company.assurance.dbops.project.exception.ProjectDataSourceNotFoundException;
 import com.company.assurance.dbops.project.exception.ProjectEnvironmentNotMappedException;
 import com.company.assurance.dbops.project.repository.ProjectMemberRepository;
 import com.company.assurance.dbops.project.repository.ProjectRepository;
 import com.company.assurance.dbops.project.service.ProjectService;
+import com.company.assurance.dbops.project.service.impl.ProjectServiceImpl;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -63,11 +71,25 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class ProjectServiceTests {
+public class ProjectServiceTests {
 
     private static final Instant NOW = Instant.parse("2026-11-18T02:00:00Z");
+
+    private static final Clock FIXED_CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
+
+    private static final String USER_ID = "test-user";
+    private static final String PROJECT_ID = "project-1";
+    private static final String PROJECT_CODE = "WING_CORE";
+    private static final String ENVIRONMENT_ID = "env-uat";
     private static final String DATA_SOURCE_ID = "source-1";
     private static final String DATA_SOURCE_CODE = "CORE_DB";
+    private static final String MAPPING_ID = "mapping-1";
+
+    private static final String JDBC_URL = "jdbc:postgresql://127.0.0.1:5433/core";
+
+    private static final String SECRET_REF = "projects/WING_CORE/environments/UAT/data-sources/CORE_DB";
+
+    private static final String DATABASE_USERNAME = "app_user";
 
     @Mock
     private ProjectRepository projectRepository;
@@ -93,29 +115,29 @@ class ProjectServiceTests {
     @Mock
     private ProjectMemberRepository projectMemberRepository;
 
+    @Mock
+    private OperationalDataSourceResolver operationalDataSourceResolver;
+
+    private final DataSourceJdbcUrlValidator jdbcUrlValidator = new DataSourceJdbcUrlValidator();
+
     private ProjectService projectService;
 
     @BeforeEach
     void setUp() {
-        var authentication = UsernamePasswordAuthenticationToken.authenticated("test-user", null, List.of(new SimpleGrantedAuthority("PROJECT_CREATE")));
 
-        SecurityContextHolder.getContext()
-                .setAuthentication(authentication);
+        authenticate("PROJECT_CREATE");
 
-        projectService = new ProjectService(projectRepository,
-                                            dataSourceRepository,
-                                            secretResolver,
-                                            secretRefFactory,
-                                            connectionTester,
-                                            operationalDataSourcePolicyValidator,
-                                            Clock.fixed(NOW, ZoneOffset.UTC),
-                                            authorizationService,
-                                            projectMemberRepository);
-    }
-
-    @BeforeEach
-    void setUpSecurityContext() {
-        authenticateWithProjectCreate();
+        projectService = new ProjectServiceImpl(projectRepository,
+                                                dataSourceRepository,
+                                                secretResolver,
+                                                secretRefFactory,
+                                                connectionTester,
+                                                operationalDataSourcePolicyValidator,
+                                                FIXED_CLOCK,
+                                                authorizationService,
+                                                projectMemberRepository,
+                                                operationalDataSourceResolver,
+                                                jdbcUrlValidator);
     }
 
     @AfterEach
@@ -123,9 +145,15 @@ class ProjectServiceTests {
         SecurityContextHolder.clearContext();
     }
 
+    // =========================================================
+    // Project Creation
+    // =========================================================
+
     @Test
     void createProjectNormalizesCode() {
-        when(authorizationService.requireAuthenticatedUserId()).thenReturn("test-user");
+
+        when(authorizationService.requireAuthenticatedUserId()).thenReturn(USER_ID);
+
         var response = projectService.createProject(new CreateProjectRequest("wing_core",
                                                                              "Core Banking",
                                                                              "Core Team"));
@@ -136,12 +164,13 @@ class ProjectServiceTests {
 
         Project project = projectCaptor.getValue();
 
-        assertEquals("WING_CORE", project.projectCode());
-        assertEquals("test-user", project.createdBy());
+        assertEquals(PROJECT_CODE, project.projectCode());
+        assertEquals(USER_ID, project.createdBy());
         assertEquals(PromotionMode.SEQUENTIAL, project.promotionMode());
+        assertEquals(ProjectStatus.ACTIVE, project.status());
 
-        assertEquals("WING_CORE", response.projectCode());
-        assertEquals("test-user", response.createdBy());
+        assertEquals(PROJECT_CODE, response.projectCode());
+        assertEquals(USER_ID, response.createdBy());
 
         ArgumentCaptor<ProjectMember> memberCaptor = ArgumentCaptor.forClass(ProjectMember.class);
 
@@ -150,15 +179,17 @@ class ProjectServiceTests {
         ProjectMember member = memberCaptor.getValue();
 
         assertEquals(project.id(), member.projectId());
-        assertEquals("test-user", member.userId());
-        assertEquals("test-user", member.createdBy());
+        assertEquals(USER_ID, member.userId());
+        assertEquals(USER_ID, member.createdBy());
         assertEquals(ProjectRole.PROJECT_ADMIN, member.role());
         assertTrue(member.enabled());
     }
 
     @Test
     void createProjectAcceptsIndependentPromotionMode() {
-        when(authorizationService.requireAuthenticatedUserId()).thenReturn("test-user");
+
+        when(authorizationService.requireAuthenticatedUserId()).thenReturn(USER_ID);
+
         var response = projectService.createProject(new CreateProjectRequest("wing_core",
                                                                              "Core Banking",
                                                                              "Core Team",
@@ -178,31 +209,14 @@ class ProjectServiceTests {
     }
 
     @Test
-    void createProjectRejectsUserWithoutGlobalAuthority() {
-        var authentication = UsernamePasswordAuthenticationToken.authenticated("test-user", null, List.of(new SimpleGrantedAuthority("ROLE_USER")));
-
-        SecurityContextHolder.getContext()
-                .setAuthentication(authentication);
-
-        assertThrows(AccessDeniedException.class,
-                     () -> projectService.createProject(new CreateProjectRequest("wing_core",
-                                                                                 "Core Banking",
-                                                                                 "Core Team")));
-
-        verifyNoInteractions(projectRepository, projectMemberRepository);
-    }
-
-    @Test
     void createProjectInsertsProjectBeforeCreatorMembership() {
-        // Arrange: return a valid authenticated user ID.
-        when(authorizationService.requireAuthenticatedUserId()).thenReturn("test-user");
 
-        // Act: create the project.
+        when(authorizationService.requireAuthenticatedUserId()).thenReturn(USER_ID);
+
         projectService.createProject(new CreateProjectRequest("wing_core",
                                                               "Core Banking",
                                                               "Core Team"));
 
-        // Assert: project must be inserted before creator membership.
         InOrder ordered = inOrder(projectRepository, projectMemberRepository);
 
         ordered.verify(projectRepository)
@@ -212,269 +226,332 @@ class ProjectServiceTests {
                 .insert(any(ProjectMember.class));
     }
 
+    // =========================================================
+    // Project Listing and Detail
+    // =========================================================
+
+    @Test
+    void listProjectsReturnsOnlyAccessibleProjects() {
+
+        when(authorizationService.requireAuthenticatedUserId()).thenReturn(USER_ID);
+
+        when(projectRepository.findAccessibleByUserId(USER_ID)).thenReturn(List.of(activeProject()));
+
+        var response = projectService.listProjects();
+
+        assertEquals(1, response.size());
+        assertEquals(PROJECT_CODE,
+                     response.getFirst()
+                             .projectCode());
+
+        verify(projectRepository).findAccessibleByUserId(USER_ID);
+    }
+
+    @Test
+    void listProjectsReturnsEmptyWhenNoProjectIsAccessible() {
+
+        when(authorizationService.requireAuthenticatedUserId()).thenReturn(USER_ID);
+
+        when(projectRepository.findAccessibleByUserId(USER_ID)).thenReturn(List.of());
+
+        assertTrue(projectService.listProjects()
+                .isEmpty());
+    }
+
     @Test
     void getProjectReturnsMultipleEnvironmentsAndDataSources() {
-        Project project = new Project("project-1",
-                                      "WING_CORE",
-                                      "Core Banking",
-                                      "Core Team",
-                                      ProjectStatus.ACTIVE,
-                                      PromotionMode.SEQUENTIAL,
-                                      "test-user",
-                                      NOW,
-                                      NOW);
-        when(projectRepository.findById("project-1")).thenReturn(Optional.of(project));
-        when(projectRepository.findEnvironments("project-1")).thenReturn(List.of(new ProjectEnvironmentMapping("env-uat",
-                                                                                                               "project-1",
-                                                                                                               Environment.UAT,
-                                                                                                               true,
-                                                                                                               NOW),
-                                                                                 new ProjectEnvironmentMapping("env-stage",
-                                                                                                               "project-1",
-                                                                                                               Environment.STAGE,
-                                                                                                               true,
-                                                                                                               NOW)));
-        when(projectRepository.findDataSources("project-1")).thenReturn(List.of(dataSource("ds-1",
-                                                                                           "env-uat",
-                                                                                           Environment.UAT,
-                                                                                           "source-1",
-                                                                                           "CORE_DB",
-                                                                                           DatabaseEngine.ORACLE),
-                                                                                dataSource("ds-2",
-                                                                                           "env-uat",
-                                                                                           Environment.UAT,
-                                                                                           "source-2",
-                                                                                           "PERSONA_DB",
-                                                                                           DatabaseEngine.ORACLE),
-                                                                                dataSource("ds-3",
-                                                                                           "env-stage",
-                                                                                           Environment.STAGE,
-                                                                                           "source-1",
-                                                                                           "CORE_DB",
-                                                                                           DatabaseEngine.ORACLE),
-                                                                                dataSource("ds-4",
-                                                                                           "env-stage",
-                                                                                           Environment.STAGE,
-                                                                                           "source-3",
-                                                                                           "REPORTING_DB",
-                                                                                           DatabaseEngine.POSTGRESQL)));
 
-        ProjectDetailResponse detail = projectService.getProject("project-1");
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(activeProject()));
+
+        when(projectRepository.findEnvironments(PROJECT_ID)).thenReturn(List.of(enabledEnvironment(),
+                                                                                new ProjectEnvironmentMapping("env-stage",
+                                                                                                              PROJECT_ID,
+                                                                                                              Environment.STAGE,
+                                                                                                              true,
+                                                                                                              NOW)));
+
+        when(projectRepository.findDataSources(PROJECT_ID)).thenReturn(List.of(dataSourceMapping("ds-1",
+                                                                                                 ENVIRONMENT_ID,
+                                                                                                 Environment.UAT,
+                                                                                                 "source-1",
+                                                                                                 "CORE_DB",
+                                                                                                 DatabaseEngine.ORACLE),
+                                                                               dataSourceMapping("ds-2",
+                                                                                                 ENVIRONMENT_ID,
+                                                                                                 Environment.UAT,
+                                                                                                 "source-2",
+                                                                                                 "PERSONA_DB",
+                                                                                                 DatabaseEngine.ORACLE),
+                                                                               dataSourceMapping("ds-3",
+                                                                                                 "env-stage",
+                                                                                                 Environment.STAGE,
+                                                                                                 "source-1",
+                                                                                                 "CORE_DB",
+                                                                                                 DatabaseEngine.ORACLE),
+                                                                               dataSourceMapping("ds-4",
+                                                                                                 "env-stage",
+                                                                                                 Environment.STAGE,
+                                                                                                 "source-3",
+                                                                                                 "REPORTING_DB",
+                                                                                                 DatabaseEngine.POSTGRESQL)));
+
+        ProjectDetailResponse detail = projectService.getProject(PROJECT_ID);
 
         assertEquals(2,
                      detail.environments()
                              .size());
+
         assertEquals(2,
                      detail.environments()
-                             .get(0)
+                             .getFirst()
                              .dataSources()
                              .size());
+
         assertEquals(2,
                      detail.environments()
                              .get(1)
                              .dataSources()
                              .size());
+
         assertTrue(detail.environments()
-                .get(0)
+                .getFirst()
                 .dataSources()
                 .stream()
-                .noneMatch(ds -> ds.secretRef() == null));
+                .noneMatch(dataSource -> dataSource.secretRef() == null));
     }
 
     @Test
-    void mapDataSourceRequiresEnvironmentMappingFirst() {
-        Project project = new Project("project-1",
-                                      "WING_CORE",
-                                      "Core Banking",
-                                      "Core Team",
-                                      ProjectStatus.ACTIVE,
-                                      PromotionMode.SEQUENTIAL,
-                                      "test-user",
-                                      NOW,
-                                      NOW);
-        when(projectRepository.findById("project-1")).thenReturn(Optional.of(project));
-        when(dataSourceRepository.findByCode("CORE_DB")).thenReturn(Optional.of(dataSourceDefinition()));
-        when(projectRepository.findEnvironment("project-1", Environment.UAT)).thenReturn(Optional.empty());
+    void rejectsUnauthorizedProjectDetailBeforeRepositoryAccess() {
 
-        assertThrows(ProjectEnvironmentNotMappedException.class,
-                     () -> projectService.mapDataSource("project-1",
-                                                        new MapDataSourceRequest(Environment.UAT,
-                                                                                 "CORE_DB",
-                                                                                 "public",
-                                                                                 "jdbc:postgresql://127.0.0.1:5433/dbops",
-                                                                                 true)));
+        doThrow(new ProjectAccessDeniedException()).when(authorizationService)
+                .requirePermission(PROJECT_ID, ProjectPermission.PROJECT_READ);
+
+        assertThrows(ProjectAccessDeniedException.class, () -> projectService.getProject(PROJECT_ID));
+
+        verifyNoInteractions(projectRepository);
     }
+
+    // =========================================================
+    // Environment Mapping
+    // =========================================================
 
     @Test
     void mapEnvironmentPersistsMapping() {
-        Project project = new Project("project-1",
-                                      "WING_CORE",
-                                      "Core Banking",
-                                      "Core Team",
-                                      ProjectStatus.ACTIVE,
-                                      PromotionMode.SEQUENTIAL,
-                                      "test-user",
-                                      NOW,
-                                      NOW);
-        when(projectRepository.findById("project-1")).thenReturn(Optional.of(project));
 
-        projectService.mapEnvironment("project-1",
-                                      new MapEnvironmentRequest(Environment.UAT,
-                                                                null));
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(activeProject()));
 
-        verify(projectRepository).insertEnvironment(any(ProjectEnvironmentMapping.class));
-        verify(projectRepository).touchProject("project-1", NOW);
+        when(projectRepository.isOperationalEnvironmentAllowed(Environment.UAT)).thenReturn(true);
+
+        var response = projectService.mapEnvironment(PROJECT_ID,
+                                                     new MapEnvironmentRequest(Environment.UAT,
+                                                                               null));
+
+        ArgumentCaptor<ProjectEnvironmentMapping> captor = ArgumentCaptor.forClass(ProjectEnvironmentMapping.class);
+
+        verify(projectRepository).insertEnvironment(captor.capture());
+
+        ProjectEnvironmentMapping mapping = captor.getValue();
+
+        assertEquals(PROJECT_ID, mapping.projectId());
+        assertEquals(Environment.UAT, mapping.environment());
+        assertTrue(mapping.enabled());
+
+        assertEquals(Environment.UAT, response.environment());
+        assertTrue(response.enabled());
+
+        verify(projectRepository).touchProject(PROJECT_ID, NOW);
+    }
+
+    @Test
+    void mapEnvironmentRejectsInactiveProject() {
+
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project(ProjectStatus.INACTIVE)));
+
+        var exception = assertThrows(BadRequestException.class,
+                                     () -> projectService.mapEnvironment(PROJECT_ID,
+                                                                         new MapEnvironmentRequest(Environment.UAT,
+                                                                                                   true)));
+
+        assertEquals("PROJECT_INACTIVE", exception.getCode());
+
+        verify(projectRepository, never()).insertEnvironment(any(ProjectEnvironmentMapping.class));
+
+        verify(projectRepository, never()).touchProject(any(), any());
+    }
+
+    @Test
+    void mapEnvironmentRejectsDisallowedEnvironment() {
+
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(activeProject()));
+
+        when(projectRepository.isOperationalEnvironmentAllowed(Environment.UAT)).thenReturn(false);
+
+        var exception = assertThrows(BadRequestException.class,
+                                     () -> projectService.mapEnvironment(PROJECT_ID,
+                                                                         new MapEnvironmentRequest(Environment.UAT,
+                                                                                                   true)));
+
+        assertEquals("ENVIRONMENT_NOT_ALLOWED", exception.getCode());
+
+        verify(projectRepository, never()).insertEnvironment(any(ProjectEnvironmentMapping.class));
+
+        verify(projectRepository, never()).touchProject(any(), any());
+    }
+
+    @Test
+    void rejectsUnauthorizedEnvironmentMappingBeforeRepositoryAccess() {
+
+        doThrow(new ProjectAccessDeniedException()).when(authorizationService)
+                .requirePermission(PROJECT_ID, ProjectPermission.ENVIRONMENT_MANAGE);
+
+        assertThrows(ProjectAccessDeniedException.class, () -> projectService.mapEnvironment(PROJECT_ID, null));
+
+        verifyNoInteractions(projectRepository);
+    }
+
+    // =========================================================
+    // Datasource Mapping
+    // =========================================================
+
+    @Test
+    void mapDataSourceRequiresEnvironmentMappingFirst() {
+
+        mockActiveProjectAndDataSourceDefinition();
+
+        when(projectRepository.findEnvironment(PROJECT_ID, Environment.UAT)).thenReturn(Optional.empty());
+
+        assertThrows(ProjectEnvironmentNotMappedException.class, () -> projectService.mapDataSource(PROJECT_ID, mappingRequest(JDBC_URL)));
+
+        verify(projectRepository, never()).insertDataSource(any(ProjectDataSourceMapping.class));
+
+        verifyNoInteractions(secretRefFactory, secretResolver, connectionTester);
     }
 
     @Test
     void mapDataSourcePersistsLogicalSourceForeignKey() {
-        Project project = new Project("project-1",
-                                      "WING_CORE",
-                                      "Core Banking",
-                                      "Core Team",
-                                      ProjectStatus.ACTIVE,
-                                      PromotionMode.SEQUENTIAL,
-                                      "test-user",
-                                      NOW,
-                                      NOW);
-        DataSource definition = dataSourceDefinition();
-        when(projectRepository.findById("project-1")).thenReturn(Optional.of(project));
-        when(dataSourceRepository.findByCode("CORE_DB")).thenReturn(Optional.of(definition));
-        when(projectRepository.findEnvironment("project-1", Environment.UAT)).thenReturn(Optional.of(new ProjectEnvironmentMapping("env-uat",
-                                                                                                                                   "project-1",
-                                                                                                                                   Environment.UAT,
-                                                                                                                                   true,
-                                                                                                                                   NOW)));
-        when(secretRefFactory.forMapping("WING_CORE", "UAT", "CORE_DB")).thenReturn("projects/WING_CORE/environments/UAT/data-sources/CORE_DB");
 
-        ProjectDataSourceResponse response = projectService.mapDataSource("project-1",
-                                                                          new MapDataSourceRequest(Environment.UAT,
-                                                                                                   "CORE_DB",
-                                                                                                   "public",
-                                                                                                   "jdbc:postgresql://127.0.0.1:5433/core",
-                                                                                                   true));
+        mockValidMappingConfiguration();
+
+        when(secretRefFactory.forMapping(PROJECT_CODE, Environment.UAT.name(), DATA_SOURCE_CODE)).thenReturn(SECRET_REF);
+
+        ProjectDataSourceResponse response = projectService.mapDataSource(PROJECT_ID, mappingRequest(JDBC_URL));
 
         ArgumentCaptor<ProjectDataSourceMapping> captor = ArgumentCaptor.forClass(ProjectDataSourceMapping.class);
+
         verify(projectRepository).insertDataSource(captor.capture());
-        assertEquals("source-1",
-                     captor.getValue()
-                             .dataSourceId());
-        assertEquals(DatabaseEngine.POSTGRESQL,
-                     captor.getValue()
-                             .engine());
-        assertEquals(captor.getValue()
-                .id(), response.projectDataSourceId());
-    }
 
-    @Test
-    void testConnectionLoadsCredentialsFromVaultSecretReference() {
-        ProjectDataSourceMapping mapping = dataSource("mapping-1", "env-uat", Environment.UAT, "source-1", "CORE_DB", DatabaseEngine.POSTGRESQL);
-        char[] password = "secret".toCharArray();
-        when(projectRepository.findDataSource("project-1", "mapping-1")).thenReturn(Optional.of(mapping));
-        when(secretResolver.resolve("SECRET_CORE_DB")).thenReturn(new DatabaseCredentials("app_user",
-                                                                                          password));
-        DataSourceKey key = new DataSourceKey("WING_CORE",
-                                              Environment.UAT,
-                                              "CORE_DB");
+        ProjectDataSourceMapping mapping = captor.getValue();
 
-        when(connectionTester.test(key, DatabaseEngine.POSTGRESQL, mapping.jdbcUrl(), "app_user", password)).thenReturn(true);
+        assertEquals(DATA_SOURCE_ID, mapping.dataSourceId());
+        assertEquals(DATA_SOURCE_CODE, mapping.dataSourceCode());
+        assertEquals(ENVIRONMENT_ID, mapping.projectEnvironmentId());
+        assertEquals(DatabaseEngine.POSTGRESQL, mapping.engine());
+        assertEquals(JDBC_URL, mapping.jdbcUrl());
+        assertEquals(SECRET_REF, mapping.secretRef());
+        assertTrue(mapping.enabled());
 
-        when(projectRepository.findById("project-1")).thenReturn(Optional.of(new Project("project-1",
-                                                                                         "WING_CORE",
-                                                                                         "Core Banking",
-                                                                                         "Core Team",
-                                                                                         ProjectStatus.ACTIVE,
-                                                                                         PromotionMode.SEQUENTIAL,
-                                                                                         "test-user",
-                                                                                         NOW,
-                                                                                         NOW)));
+        assertEquals(mapping.id(), response.projectDataSourceId());
 
-        // Act
-        var response = projectService.testDataSourceConnection("project-1", "mapping-1");
+        verify(projectRepository).touchProject(PROJECT_ID, NOW);
 
-        // Assert execution order
-        InOrder ordered = inOrder(operationalDataSourcePolicyValidator, secretResolver, connectionTester);
-
-        ordered.verify(operationalDataSourcePolicyValidator)
-                .requireAllowed(key, mapping.engine(), mapping.jdbcUrl());
-
-        ordered.verify(secretResolver)
-                .resolve(mapping.secretRef());
-
-        ordered.verify(connectionTester)
-                .test(key, mapping.engine(), mapping.jdbcUrl(), "app_user", password);
-
-        assertTrue(response.connected());
-        assertEquals("mapping-1", response.projectDataSourceId());
-        assertArrayEquals(new char[password.length], password);
-    }
-
-    @Test
-    void testConnectionRejectsUnapprovedTargetBeforeResolvingCredentials() {
-
-        Project project = new Project("project-1",
-                                      "WING_CORE",
-                                      "Core Banking",
-                                      "Core Team",
-                                      ProjectStatus.ACTIVE,
-                                      PromotionMode.SEQUENTIAL,
-                                      "test-user",
-                                      NOW,
-                                      NOW);
-
-        ProjectDataSourceMapping mapping = dataSource("mapping-1", "env-uat", Environment.UAT, "source-1", "CORE_DB", DatabaseEngine.POSTGRESQL);
-
-        when(projectRepository.findById("project-1")).thenReturn(Optional.of(project));
-
-        when(projectRepository.findDataSource("project-1", "mapping-1")).thenReturn(Optional.of(mapping));
-
-        DataSourceKey key = new DataSourceKey("WING_CORE",
-                                              Environment.UAT,
-                                              "CORE_DB");
-
-        doThrow(new OperationalDataSourceNotAllowedException()).when(operationalDataSourcePolicyValidator)
-                .requireAllowed(key, mapping.engine(), mapping.jdbcUrl());
-
-        assertThrows(OperationalDataSourceNotAllowedException.class, () -> projectService.testDataSourceConnection("project-1", "mapping-1"));
+        verify(operationalDataSourcePolicyValidator).requireAllowed(dataSourceKey(), DatabaseEngine.POSTGRESQL, JDBC_URL);
 
         verifyNoInteractions(secretResolver, connectionTester);
     }
 
     @Test
+    void mapDataSourceRejectsInactiveProject() {
+
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project(ProjectStatus.INACTIVE)));
+
+        var exception = assertThrows(BadRequestException.class, () -> projectService.mapDataSource(PROJECT_ID, mappingRequest(JDBC_URL)));
+
+        assertEquals("PROJECT_INACTIVE", exception.getCode());
+
+        verifyNoInteractions(dataSourceRepository, operationalDataSourcePolicyValidator, secretRefFactory, secretResolver, connectionTester);
+
+        verify(projectRepository, never()).insertDataSource(any(ProjectDataSourceMapping.class));
+    }
+
+    @Test
+    void mapDataSourceRejectsDisabledLogicalDataSource() {
+
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(activeProject()));
+
+        when(dataSourceRepository.findByCode(DATA_SOURCE_CODE)).thenReturn(Optional.of(dataSourceDefinition(false)));
+
+        assertThrows(ProjectDataSourceDisableException.class, () -> projectService.mapDataSource(PROJECT_ID, mappingRequest(JDBC_URL)));
+
+        verifyNoInteractions(operationalDataSourcePolicyValidator, secretRefFactory, secretResolver, connectionTester);
+
+        verify(projectRepository, never()).insertDataSource(any(ProjectDataSourceMapping.class));
+    }
+
+    @Test
+    void mapDataSourceRejectsDisabledProjectEnvironment() {
+
+        mockActiveProjectAndDataSourceDefinition();
+
+        when(projectRepository.findEnvironment(PROJECT_ID, Environment.UAT)).thenReturn(Optional.of(new ProjectEnvironmentMapping(ENVIRONMENT_ID,
+                                                                                                                                  PROJECT_ID,
+                                                                                                                                  Environment.UAT,
+                                                                                                                                  false,
+                                                                                                                                  NOW)));
+
+        var exception = assertThrows(BadRequestException.class, () -> projectService.mapDataSource(PROJECT_ID, mappingRequest(JDBC_URL)));
+
+        assertEquals("PROJECT_ENVIRONMENT_DISABLED", exception.getCode());
+
+        verify(projectRepository, never()).insertDataSource(any(ProjectDataSourceMapping.class));
+
+        verifyNoInteractions(secretRefFactory, secretResolver, connectionTester);
+    }
+
+    @Test
+    void mapDataSourceRejectsDisallowedCentralEnvironment() {
+
+        mockActiveProjectAndDataSourceDefinition();
+
+        when(projectRepository.findEnvironment(PROJECT_ID, Environment.UAT)).thenReturn(Optional.of(enabledEnvironment()));
+
+        when(projectRepository.isOperationalEnvironmentAllowed(Environment.UAT)).thenReturn(false);
+
+        var exception = assertThrows(BadRequestException.class, () -> projectService.mapDataSource(PROJECT_ID, mappingRequest(JDBC_URL)));
+
+        assertEquals("ENVIRONMENT_NOT_ALLOWED", exception.getCode());
+
+        verify(projectRepository, never()).insertDataSource(any(ProjectDataSourceMapping.class));
+
+        verifyNoInteractions(secretRefFactory, secretResolver, connectionTester);
+    }
+
+    @Test
+    void mapDataSourceRejectsIncompatibleJdbcUrl() {
+
+        mockActiveProjectAndDataSourceDefinition();
+
+        String incompatibleUrl = "jdbc:oracle:thin:@//localhost:1521/FREEPDB1";
+
+        var exception = assertThrows(BadRequestException.class, () -> projectService.mapDataSource(PROJECT_ID, mappingRequest(incompatibleUrl)));
+
+        assertEquals("INVALID_JDBC_URL", exception.getCode());
+
+        verifyNoInteractions(operationalDataSourcePolicyValidator, secretRefFactory, secretResolver, connectionTester);
+
+        verify(projectRepository, never()).insertDataSource(any(ProjectDataSourceMapping.class));
+    }
+
+    @Test
     void mapDataSourceRejectsUnapprovedTargetBeforePersistence() {
 
-        Project project = new Project("project-1",
-                                      "WING_CORE",
-                                      "Core Banking",
-                                      "Core Team",
-                                      ProjectStatus.ACTIVE,
-                                      PromotionMode.SEQUENTIAL,
-                                      "test-user",
-                                      NOW,
-                                      NOW);
-
-        DataSource definition = dataSourceDefinition();
+        mockActiveProjectAndDataSourceDefinition();
 
         String jdbcUrl = "jdbc:postgresql://unapproved.example:5432/core";
 
-        DataSourceKey key = new DataSourceKey("WING_CORE",
-                                              Environment.UAT,
-                                              "CORE_DB");
-
-        when(projectRepository.findById("project-1")).thenReturn(Optional.of(project));
-
-        when(dataSourceRepository.findByCode("CORE_DB")).thenReturn(Optional.of(definition));
-
         doThrow(new OperationalDataSourceNotAllowedException()).when(operationalDataSourcePolicyValidator)
-                .requireAllowed(key, DatabaseEngine.POSTGRESQL, jdbcUrl);
+                .requireAllowed(dataSourceKey(), DatabaseEngine.POSTGRESQL, jdbcUrl);
 
-        MapDataSourceRequest request = new MapDataSourceRequest(Environment.UAT,
-                                                                "CORE_DB",
-                                                                "public",
-                                                                jdbcUrl,
-                                                                true);
-
-        assertThrows(OperationalDataSourceNotAllowedException.class, () -> projectService.mapDataSource("project-1", request));
+        assertThrows(OperationalDataSourceNotAllowedException.class, () -> projectService.mapDataSource(PROJECT_ID, mappingRequest(jdbcUrl)));
 
         verify(projectRepository, never()).insertDataSource(any(ProjectDataSourceMapping.class));
 
@@ -483,78 +560,304 @@ class ProjectServiceTests {
         verifyNoInteractions(secretRefFactory, secretResolver, connectionTester);
     }
 
-    private static ProjectDataSourceMapping dataSource(String id,
-                                                       String envId,
-                                                       Environment environment,
-                                                       String sourceId,
-                                                       String code,
-                                                       DatabaseEngine engine) {
+    @Test
+    void rejectsUnauthorizedDataSourceMappingBeforeRepositoryAccess() {
+
+        doThrow(new ProjectAccessDeniedException()).when(authorizationService)
+                .requirePermission(PROJECT_ID, ProjectPermission.DATASOURCE_MANAGE);
+
+        assertThrows(ProjectAccessDeniedException.class, () -> projectService.mapDataSource(PROJECT_ID, null));
+
+        verifyNoInteractions(projectRepository, dataSourceRepository, operationalDataSourcePolicyValidator, secretRefFactory, secretResolver, connectionTester);
+    }
+
+    // =========================================================
+    // Operational Datasource Connectivity
+    // =========================================================
+
+    @Test
+    void testConnectionLoadsCredentialsFromVaultSecretReference() {
+
+        OperationalDataSource operationalDataSource = operationalDataSource();
+
+        char[] password = "secret".toCharArray();
+
+        when(operationalDataSourceResolver.resolve(PROJECT_ID, MAPPING_ID)).thenReturn(operationalDataSource);
+
+        when(secretResolver.resolve(SECRET_REF)).thenReturn(new DatabaseCredentials(DATABASE_USERNAME,
+                                                                                    password));
+
+        when(connectionTester.test(dataSourceKey(), DatabaseEngine.POSTGRESQL, JDBC_URL, DATABASE_USERNAME, password)).thenReturn(true);
+
+        var response = projectService.testDataSourceConnection(PROJECT_ID, MAPPING_ID);
+
+        InOrder ordered = inOrder(authorizationService, operationalDataSourceResolver, secretResolver, connectionTester);
+
+        ordered.verify(authorizationService)
+                .requirePermission(PROJECT_ID, ProjectPermission.CONNECTION_TEST);
+
+        ordered.verify(operationalDataSourceResolver)
+                .resolve(PROJECT_ID, MAPPING_ID);
+
+        ordered.verify(secretResolver)
+                .resolve(SECRET_REF);
+
+        ordered.verify(connectionTester)
+                .test(dataSourceKey(), DatabaseEngine.POSTGRESQL, JDBC_URL, DATABASE_USERNAME, password);
+
+        assertTrue(response.connected());
+        assertEquals(MAPPING_ID, response.projectDataSourceId());
+        assertArrayEquals(new char[password.length], password);
+
+        verifyNoInteractions(projectRepository, dataSourceRepository, operationalDataSourcePolicyValidator);
+    }
+
+    @Test
+    void testConnectionReturnsFalseWhenConnectionIsInvalid() {
+
+        char[] password = "secret".toCharArray();
+
+        when(operationalDataSourceResolver.resolve(PROJECT_ID, MAPPING_ID)).thenReturn(operationalDataSource());
+
+        when(secretResolver.resolve(SECRET_REF)).thenReturn(new DatabaseCredentials(DATABASE_USERNAME,
+                                                                                    password));
+
+        when(connectionTester.test(dataSourceKey(), DatabaseEngine.POSTGRESQL, JDBC_URL, DATABASE_USERNAME, password)).thenReturn(false);
+
+        var response = projectService.testDataSourceConnection(PROJECT_ID, MAPPING_ID);
+
+        assertFalse(response.connected());
+        assertEquals(MAPPING_ID, response.projectDataSourceId());
+        assertArrayEquals(new char[password.length], password);
+    }
+
+    @Test
+    void testConnectionClearsCredentialsWhenDatabaseAccessFails() {
+
+        char[] password = "secret".toCharArray();
+
+        when(operationalDataSourceResolver.resolve(PROJECT_ID, MAPPING_ID)).thenReturn(operationalDataSource());
+
+        when(secretResolver.resolve(SECRET_REF)).thenReturn(new DatabaseCredentials(DATABASE_USERNAME,
+                                                                                    password));
+
+        when(connectionTester.test(dataSourceKey(), DatabaseEngine.POSTGRESQL, JDBC_URL, DATABASE_USERNAME, password)).thenThrow(
+                                                                                                                                 new DataAccessResourceFailureException("Simulated database connection failure"));
+
+        var response = projectService.testDataSourceConnection(PROJECT_ID, MAPPING_ID);
+
+        assertFalse(response.connected());
+        assertEquals(MAPPING_ID, response.projectDataSourceId());
+        assertArrayEquals(new char[password.length], password);
+    }
+
+    @Test
+    void testConnectionClearsCredentialsWhenUnexpectedFailureOccurs() {
+
+        char[] password = "secret".toCharArray();
+
+        when(operationalDataSourceResolver.resolve(PROJECT_ID, MAPPING_ID)).thenReturn(operationalDataSource());
+
+        when(secretResolver.resolve(SECRET_REF)).thenReturn(new DatabaseCredentials(DATABASE_USERNAME,
+                                                                                    password));
+
+        when(connectionTester.test(dataSourceKey(), DatabaseEngine.POSTGRESQL, JDBC_URL, DATABASE_USERNAME, password)).thenThrow(new IllegalStateException(
+                                                                                                                                                           "Simulated unexpected failure"));
+
+        assertThrows(IllegalStateException.class, () -> projectService.testDataSourceConnection(PROJECT_ID, MAPPING_ID));
+
+        assertArrayEquals(new char[password.length], password);
+    }
+
+    @Test
+    void testConnectionRejectsUnapprovedTargetBeforeResolvingCredentials() {
+
+        when(operationalDataSourceResolver.resolve(PROJECT_ID, MAPPING_ID)).thenThrow(new OperationalDataSourceNotAllowedException());
+
+        assertThrows(OperationalDataSourceNotAllowedException.class, () -> projectService.testDataSourceConnection(PROJECT_ID, MAPPING_ID));
+
+        verifyNoInteractions(secretResolver, connectionTester);
+    }
+
+    @Test
+    void testConnectionRejectsDisabledDataSourceBeforeVaultAccess() {
+
+        when(operationalDataSourceResolver.resolve(PROJECT_ID, MAPPING_ID)).thenThrow(new ProjectDataSourceDisableException());
+
+        assertThrows(ProjectDataSourceDisableException.class, () -> projectService.testDataSourceConnection(PROJECT_ID, MAPPING_ID));
+
+        verifyNoInteractions(secretResolver, connectionTester);
+    }
+
+    @Test
+    void testConnectionRejectsUnknownMappingBeforeVaultAccess() {
+
+        when(operationalDataSourceResolver.resolve(PROJECT_ID, MAPPING_ID)).thenThrow(new ProjectDataSourceNotFoundException());
+
+        assertThrows(ProjectDataSourceNotFoundException.class, () -> projectService.testDataSourceConnection(PROJECT_ID, MAPPING_ID));
+
+        verifyNoInteractions(secretResolver, connectionTester);
+    }
+
+    @Test
+    void testConnectionDoesNotOpenConnectionWhenVaultAccessFails() {
+
+        when(operationalDataSourceResolver.resolve(PROJECT_ID, MAPPING_ID)).thenReturn(operationalDataSource());
+
+        when(secretResolver.resolve(SECRET_REF)).thenThrow(new IllegalStateException("Simulated credential resolution failure"));
+
+        assertThrows(IllegalStateException.class, () -> projectService.testDataSourceConnection(PROJECT_ID, MAPPING_ID));
+
+        verifyNoInteractions(connectionTester);
+    }
+
+    @Test
+    void rejectsUnauthorizedConnectionTestBeforeVaultAccess() {
+
+        doThrow(new ProjectAccessDeniedException()).when(authorizationService)
+                .requirePermission(PROJECT_ID, ProjectPermission.CONNECTION_TEST);
+
+        assertThrows(ProjectAccessDeniedException.class, () -> projectService.testDataSourceConnection(PROJECT_ID, MAPPING_ID));
+
+        verifyNoInteractions(projectRepository,
+                             dataSourceRepository,
+                             operationalDataSourceResolver,
+                             operationalDataSourcePolicyValidator,
+                             secretResolver,
+                             connectionTester);
+    }
+
+    // =========================================================
+    // Test Fixture Configuration
+    // =========================================================
+
+    private void mockActiveProjectAndDataSourceDefinition() {
+
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(activeProject()));
+
+        when(dataSourceRepository.findByCode(DATA_SOURCE_CODE)).thenReturn(Optional.of(dataSourceDefinition(true)));
+    }
+
+    private void mockValidMappingConfiguration() {
+
+        mockActiveProjectAndDataSourceDefinition();
+
+        when(projectRepository.findEnvironment(PROJECT_ID, Environment.UAT)).thenReturn(Optional.of(enabledEnvironment()));
+
+        when(projectRepository.isOperationalEnvironmentAllowed(Environment.UAT)).thenReturn(true);
+    }
+
+    // =========================================================
+    // Test Data Builders
+    // =========================================================
+
+    private static Project activeProject() {
+        return project(ProjectStatus.ACTIVE);
+    }
+
+    private static Project project(ProjectStatus status) {
+
+        return new Project(PROJECT_ID,
+                           PROJECT_CODE,
+                           "Core Banking",
+                           "Core Team",
+                           status,
+                           PromotionMode.SEQUENTIAL,
+                           USER_ID,
+                           NOW,
+                           NOW);
+    }
+
+    private static ProjectEnvironmentMapping enabledEnvironment() {
+
+        return new ProjectEnvironmentMapping(ENVIRONMENT_ID,
+                                             PROJECT_ID,
+                                             Environment.UAT,
+                                             true,
+                                             NOW);
+    }
+
+    private static DataSource dataSourceDefinition(boolean enabled) {
+
+        return new DataSource(DATA_SOURCE_ID,
+                              DATA_SOURCE_CODE,
+                              "Core Database",
+                              DatabaseEngine.POSTGRESQL,
+                              null,
+                              enabled,
+                              USER_ID,
+                              NOW,
+                              NOW);
+    }
+
+    private static DataSourceKey dataSourceKey() {
+
+        return new DataSourceKey(PROJECT_CODE,
+                                 Environment.UAT,
+                                 DATA_SOURCE_CODE);
+    }
+
+    private static MapDataSourceRequest mappingRequest(String jdbcUrl) {
+
+        return new MapDataSourceRequest(Environment.UAT,
+                                        DATA_SOURCE_CODE,
+                                        "public",
+                                        jdbcUrl,
+                                        true);
+    }
+
+    private static OperationalDataSource operationalDataSource() {
+
+        return new OperationalDataSource(PROJECT_ID,
+                                         PROJECT_CODE,
+                                         ProjectStatus.ACTIVE,
+                                         ENVIRONMENT_ID,
+                                         Environment.UAT,
+                                         true,
+                                         false,
+                                         true,
+                                         MAPPING_ID,
+                                         true,
+                                         DATA_SOURCE_ID,
+                                         DATA_SOURCE_CODE,
+                                         true,
+                                         DatabaseEngine.POSTGRESQL,
+                                         "public",
+                                         JDBC_URL,
+                                         SECRET_REF);
+    }
+
+    private static ProjectDataSourceMapping dataSourceMapping(String id,
+                                                              String environmentId,
+                                                              Environment environment,
+                                                              String dataSourceId,
+                                                              String dataSourceCode,
+                                                              DatabaseEngine engine) {
+
+        String jdbcUrl = switch (engine) {
+            case ORACLE -> "jdbc:oracle:thin:@//127.0.0.1:1523/FREEPDB1";
+
+            case POSTGRESQL -> JDBC_URL;
+        };
+
         return new ProjectDataSourceMapping(id,
-                                            "project-1",
-                                            envId,
+                                            PROJECT_ID,
+                                            environmentId,
                                             environment,
-                                            sourceId,
-                                            code,
+                                            dataSourceId,
+                                            dataSourceCode,
                                             engine,
-                                            "MWING",
-                                            "jdbc:postgresql://127.0.0.1:5433/" + code.toLowerCase(),
-                                            "SECRET_" + code,
+                                            "TEST_SCHEMA",
+                                            jdbcUrl,
+                                            SECRET_REF,
                                             true,
                                             NOW,
                                             NOW);
     }
 
-    private static DataSource dataSourceDefinition() {
-        return new DataSource(DATA_SOURCE_ID,
-                              DATA_SOURCE_CODE,
-                              DATA_SOURCE_CODE,
-                              DatabaseEngine.POSTGRESQL,
-                              null,
-                              true,
-                              "test-user",
-                              NOW,
-                              NOW);
-    }
+    private static void authenticate(String authority) {
 
-    @Test
-    void rejectsUnauthorizedEnvironmentMappingBeforeRepositoryAccess() {
-        String projectId = "project-001";
-
-        doThrow(new ProjectAccessDeniedException()).when(authorizationService)
-                .requirePermission(projectId, ProjectPermission.ENVIRONMENT_MANAGE);
-
-        assertThrows(ProjectAccessDeniedException.class, () -> projectService.mapEnvironment(projectId, null));
-
-        verifyNoInteractions(projectRepository);
-    }
-
-    @Test
-    void rejectsUnauthorizedDataSourceMappingBeforeRepositoryAccess() {
-        String projectId = "project-001";
-
-        doThrow(new ProjectAccessDeniedException()).when(authorizationService)
-                .requirePermission(projectId, ProjectPermission.DATASOURCE_MANAGE);
-
-        assertThrows(ProjectAccessDeniedException.class, () -> projectService.mapDataSource(projectId, null));
-
-        verifyNoInteractions(projectRepository, dataSourceRepository, operationalDataSourcePolicyValidator, secretRefFactory);
-    }
-
-    @Test
-    void rejectsUnauthorizedConnectionTestBeforeVaultAccess() {
-        String projectId = "project-001";
-        String mappingId = "mapping-001";
-
-        doThrow(new ProjectAccessDeniedException()).when(authorizationService)
-                .requirePermission(projectId, ProjectPermission.CONNECTION_TEST);
-
-        assertThrows(ProjectAccessDeniedException.class, () -> projectService.testDataSourceConnection(projectId, mappingId));
-
-        verifyNoInteractions(projectRepository, secretResolver, connectionTester, operationalDataSourcePolicyValidator);
-    }
-
-    private static void authenticateWithProjectCreate() {
-        var authentication = UsernamePasswordAuthenticationToken.authenticated("test-user", null, List.of(new SimpleGrantedAuthority("PROJECT_CREATE")));
+        var authentication = UsernamePasswordAuthenticationToken.authenticated(USER_ID, null, List.of(new SimpleGrantedAuthority(authority)));
 
         SecurityContextHolder.getContext()
                 .setAuthentication(authentication);

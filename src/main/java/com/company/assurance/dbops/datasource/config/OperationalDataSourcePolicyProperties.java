@@ -23,11 +23,11 @@ public record OperationalDataSourcePolicyProperties(@Valid List<AllowedOperation
     }
 
     public record AllowedOperationalDataSource(@NotBlank String projectCode,
-                                 @NotNull Environment environment,
-                                 @NotBlank String dataSourceCode,
-                                 @NotNull DatabaseEngine engine,
-                                 @NotBlank String jdbcUrl,
-                                 boolean nonProductionConfirmed) {
+                                               @NotNull Environment environment,
+                                               @NotBlank String dataSourceCode,
+                                               @NotNull DatabaseEngine engine,
+                                               @NotBlank String jdbcUrl,
+                                               boolean nonProductionConfirmed) {
 
         public DataSourceKey key() {
             return new DataSourceKey(projectCode,
